@@ -52,7 +52,9 @@ uv run patchproof evaluate --parts gate   # the gate on known-right and known-wr
 uv run patchproof evaluate                # the whole agent, with a model
 ```
 
-Results are written to `results/` and shown on the dashboard's Benchmark page. The sample is small, so read the counts,
+Finished results are kept in `data/evaluation/`, so a stopped run continues. Delete that folder after changing the gate or
+a bug. Results are written to `results/` and shown on the dashboard's Benchmark page. The sample is small, so read the counts,
 not just the rates.
 
+[docs/STATUS.md](docs/STATUS.md) says what has been measured, what is known to be wrong and what comes next.
 [docs/CONTRACT.md](docs/CONTRACT.md) describes the seams between the parts.
