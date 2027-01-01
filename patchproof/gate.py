@@ -69,6 +69,13 @@ def _metric(label: str, value: float | int | str, unit: str = "") -> dict:
     return {"label": label, "value": value, "unit": unit}
 
 
+def explained(before: dict, after: dict, routes: list[str]) -> bool:
+    """Whether the incident excuses a changed answer. Only where it was seen, and never if an answer became a refusal:
+    the recordings hold ordinary requests, so a fix that starts to refuse one breaks a customer."""
+    refused = after["status"] >= 500 or (before["status"] < 400 <= after["status"])
+    return before["route"] in routes and not refused
+
+
 class Gate:
     def __init__(self, old: Tree, evidence: dict, emit: Callable[[str, str, dict], object], setup: str = "full_gate",
                  skip: frozenset[str] = frozenset()) -> None:  # fmt: skip
@@ -167,8 +174,7 @@ class Gate:
                 if (before["status"], before["body"]) == (after["status"], after["body"]):
                     same += 1
                     continue
-                # A difference is fine only where the incident was seen, and never if it is a new server error.
-                expected = before["route"] in self.evidence["routes"] and after["status"] < 500
+                expected = explained(before, after, self.evidence["routes"])
                 note = f"{before['status']} {json.dumps(before['body'])[:500]} became {after['status']} {json.dumps(after['body'])[:500]}"
                 details.append(_detail(f"{before['name']} ({before['route']})", expected, note))
         bad = [d for d in details if not d["ok"]]
@@ -212,7 +218,7 @@ class Gate:
 
     def _performance(self, patched: Tree, new: Tree, test: Tree) -> Check:
         trees = {"old": self.old, "new": patched, "bench": bench_tree()}
-        jobs = [{"kind": "probe", "probe": "load", "root": root} for root in ("old", "new", "new", "old")]
+        jobs = [{"kind": "probe", "probe": "load", "root": root, "scenarios": SCENARIOS} for root in ("old", "new", "new", "old")]
         results = run(trees, jobs)
         if broken := next((r["error"] for r in results if "error" in r), None):
             return Check("performance", False, "The load run broke off", details=[_detail("Load", False, broken[-1400:])])
@@ -230,9 +236,9 @@ class Gate:
         details += [_detail(s["label"], False, f"{s['value']} {s['unit']}, limit {s['limit']}")
                     for s in signals if s["kind"] in {"latency", "memory", "queries"}]  # fmt: skip
         bad = [d for d in details if not d["ok"]]
-        growth = min(r["memory_kb"] for r in results[1:3])
         summary = f"{len(bad)} limits exceeded" if bad else f"{len(results[1]['routes'])} routes within limits"
-        return Check("performance", not bad, summary, [_metric("Memory growth", round(growth), "KB")], details)
+        slowest = max(min(r["routes"][route]["p95_ms"] for r in results[1:3]) for route in results[1]["routes"])
+        return Check("performance", not bad, summary, [_metric("Slowest p95", round(slowest), "ms")], details)
 
     def _mutation(self, patched: Tree, new: Tree, test: Tree) -> Check:
         lines, reverts = {}, []
