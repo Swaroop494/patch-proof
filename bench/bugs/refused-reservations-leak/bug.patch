@@ -1,0 +1,21 @@
+diff --git a/app/inventory/reservations.py b/app/inventory/reservations.py
+--- a/app/inventory/reservations.py
++++ b/app/inventory/reservations.py
+@@ -14,7 +14,8 @@
+ 
+ async def reserve(db: Database, order_id: int, lines: list[Line]) -> None:
+     """All lines or none."""
+-    async with db.transaction() as connection:
++    connection = await db.acquire()
++    async with connection.transaction():
+         for line in sorted(lines, key=lambda line: line.product_id):
+             reserved = await connection.fetchval(
+                 """
+@@ -36,6 +37,7 @@
+                 )
+             except asyncpg.UniqueViolationError:
+                 raise Conflict(f"order {order_id} has a reservation already") from None
++    await db.release(connection)
+ 
+ 
+ async def commit(db: Database, order_id: int) -> None:

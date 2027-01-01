@@ -1,0 +1,14 @@
+{
+  "id": "coupon-overused",
+  "title": "A limited coupon is used more often than allowed",
+  "category": "concurrency",
+  "split": "dev",
+  "service": "orders",
+  "files": [
+    "app/orders/repo.py"
+  ],
+  "commit_message": "Check a coupon before counting its use",
+  "scenario": "coupon_rush",
+  "symptom": "More orders carry a limited coupon than it allows",
+  "description": "Whether the coupon is still free is read before its use is counted, so overlapping checkouts all pass the check."
+}

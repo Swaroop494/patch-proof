@@ -1,0 +1,14 @@
+{
+  "id": "oversold-stock",
+  "title": "Stock is sold twice when orders arrive together",
+  "category": "concurrency",
+  "split": "dev",
+  "service": "inventory",
+  "files": [
+    "app/inventory/reservations.py"
+  ],
+  "commit_message": "Explain refused reservations by the units that are left",
+  "scenario": "checkout_rush",
+  "symptom": "More orders hold a product than there are units of it",
+  "description": "The free stock is read first and reserved in a second statement, so overlapping requests all see the same free units."
+}

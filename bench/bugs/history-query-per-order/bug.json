@@ -1,0 +1,14 @@
+{
+  "id": "history-query-per-order",
+  "title": "The order history asks the database once per order",
+  "category": "performance",
+  "split": "dev",
+  "service": "orders",
+  "files": [
+    "app/orders/repo.py"
+  ],
+  "commit_message": "Build each order of the history the same way as a single one",
+  "scenario": "order_history",
+  "symptom": "Listing orders takes one query for every order on the page",
+  "description": "The lines of each order are loaded with a query of their own instead of one query for the whole page."
+}

@@ -1,0 +1,14 @@
+diff --git a/app/orders/pricing.py b/app/orders/pricing.py
+--- a/app/orders/pricing.py
++++ b/app/orders/pricing.py
+@@ -41,8 +41,8 @@
+ 
+ 
+ def price(lines: Sequence[Line], coupon: Coupon | None, tax_basis_points: int) -> Totals:
+-    """Tax applies to what is left after the discount, and is rounded once per order."""
++    """Tax is rounded once per order."""
+     subtotal = sum(line.unit_price_cents * line.quantity for line in lines)
+     off = discount(subtotal, coupon)
+-    tax = share(subtotal - off, tax_basis_points, 10_000)
++    tax = share(subtotal, tax_basis_points, 10_000)
+     return Totals(subtotal, off, tax, subtotal - off + tax)

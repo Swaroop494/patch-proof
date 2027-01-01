@@ -1,0 +1,14 @@
+{
+  "id": "invoice-of-others",
+  "title": "Customers can read the invoices of others",
+  "category": "security",
+  "split": "dev",
+  "service": "orders",
+  "files": [
+    "app/orders/routes.py"
+  ],
+  "commit_message": "Load the invoice without the order page's extras",
+  "scenario": "security",
+  "symptom": "An invoice is shown to a customer who did not place the order",
+  "description": "The invoice route loads the order itself and skips the ownership check that every other order route has."
+}

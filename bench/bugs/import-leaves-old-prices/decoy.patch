@@ -1,0 +1,12 @@
+diff --git a/app/catalog/views.py b/app/catalog/views.py
+--- a/app/catalog/views.py
++++ b/app/catalog/views.py
+@@ -7,7 +7,7 @@
+ from app.common.cache import JsonCache, LocalCache
+ from app.common.db import Database
+ 
+-PRODUCT_TTL_S = 300
++PRODUCT_TTL_S = 5
+ LISTING_TTL_S = 60
+ # Crawlers ask for products that do not exist over and over, so a miss is remembered too.
+ MISSING = {"missing": True}

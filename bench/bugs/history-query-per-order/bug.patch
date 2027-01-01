@@ -1,0 +1,13 @@
+diff --git a/app/orders/repo.py b/app/orders/repo.py
+--- a/app/orders/repo.py
++++ b/app/orders/repo.py
+@@ -83,7 +83,8 @@
+         limit + 1,
+     )
+     page = rows[:limit]
+-    return await _with_lines(db, page), page[-1]["id"] if len(rows) > limit else None
++    orders = [(await _with_lines(db, [row]))[0] for row in page]
++    return orders, page[-1]["id"] if len(rows) > limit else None
+ 
+ 
+ async def spending(db: Database, user_id: int) -> dict:

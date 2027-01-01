@@ -1,0 +1,14 @@
+diff --git a/app/payments/refunds.py b/app/payments/refunds.py
+--- a/app/payments/refunds.py
++++ b/app/payments/refunds.py
+@@ -11,9 +11,8 @@
+ async def refund(db: Database, provider: ProviderClient, order_id: int, amount_cents: int, key: str) -> dict:
+     """Give back part of a payment. Repeating a key repeats the answer, not the refund."""
+     async with db.transaction() as connection:
+-        # The lock makes refunds of one payment wait for each other, so that together they stay within it.
+         payment = await connection.fetchrow(
+-            "SELECT * FROM payments WHERE order_id = $1 AND status = 'captured' FOR UPDATE", order_id
++            "SELECT * FROM payments WHERE order_id = $1 AND status = 'captured'", order_id
+         )
+         if payment is None:
+             raise NotFound("payment")

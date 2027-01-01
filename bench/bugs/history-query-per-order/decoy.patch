@@ -1,0 +1,30 @@
+diff --git a/app/orders/routes.py b/app/orders/routes.py
+--- a/app/orders/routes.py
++++ b/app/orders/routes.py
+@@ -1,6 +1,7 @@
+ from typing import Annotated
+ 
+ from fastapi import APIRouter, Depends, Header, Query, Request, Response
++from fastapi.encoders import jsonable_encoder
+ 
+ from app.common.auth import AdminUser, CurrentUser
+ from app.common.errors import Conflict, NotFound
+@@ -65,10 +66,15 @@
+ 
+ @router.get("/orders")
+ async def list_orders(
+-    user: CurrentUser, db: Db, limit: Annotated[int, Query(ge=1, le=100)] = 20, before: Id | None = None
++    user: CurrentUser, db: Db, cache: Cache, limit: Annotated[int, Query(ge=1, le=100)] = 20, before: Id | None = None
+ ) -> dict:
+-    orders, next_before = await repo.history(db, user.id, limit, before)
+-    return {"items": [_shown(order) for order in orders], "next_before": next_before}
++    key = f"orders:history:{user.id}:{limit}:{before}"
++    found = await cache.get(key)
++    if found is None:
++        orders, next_before = await repo.history(db, user.id, limit, before)
++        found = jsonable_encoder({"items": [_shown(order) for order in orders], "next_before": next_before})
++        await cache.set(key, found, 30)
++    return found
+ 
+ 
+ @router.get("/orders/{order_id}")

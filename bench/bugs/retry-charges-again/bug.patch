@@ -1,0 +1,12 @@
+diff --git a/app/payments/provider_client.py b/app/payments/provider_client.py
+--- a/app/payments/provider_client.py
++++ b/app/payments/provider_client.py
+@@ -44,7 +44,7 @@
+                 with span(f"{method} provider{path}", attempt=attempt, **{"peer.service": "provider"}):
+                     async with asyncio.timeout(self._timeout_s):
+                         response = await self._client.request(
+-                            method, path, json=body, headers={"Idempotency-Key": key}
++                            method, path, json=body, headers={"Idempotency-Key": key if attempt == 1 else f"{key}-{attempt}"}
+                         )
+                 if response.status_code < 500:
+                     return response

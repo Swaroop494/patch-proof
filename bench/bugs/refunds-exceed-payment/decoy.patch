@@ -1,0 +1,12 @@
+diff --git a/app/payments/refunds.py b/app/payments/refunds.py
+--- a/app/payments/refunds.py
++++ b/app/payments/refunds.py
+@@ -88,7 +88,7 @@
+         )
+         if finished:
+             await connection.execute(
+-                "UPDATE payments SET refunded_cents = refunded_cents + $2 WHERE id = $1",
++                "UPDATE payments SET refunded_cents = least(refunded_cents + $2, amount_cents) WHERE id = $1",
+                 claimed["payment_id"],
+                 claimed["amount_cents"],
+             )

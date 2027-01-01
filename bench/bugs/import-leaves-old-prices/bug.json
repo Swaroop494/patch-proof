@@ -1,0 +1,14 @@
+{
+  "id": "import-leaves-old-prices",
+  "title": "Product pages show old prices after an import",
+  "category": "caching",
+  "split": "dev",
+  "service": "catalog",
+  "files": [
+    "app/catalog/routes.py"
+  ],
+  "commit_message": "Make large imports faster",
+  "scenario": "catalog_admin",
+  "symptom": "A product page keeps its old price after a catalog import",
+  "description": "The import refreshes the listings but not the cached pages of the products it changed."
+}

@@ -1,0 +1,23 @@
+diff --git a/app/inventory/reservations.py b/app/inventory/reservations.py
+--- a/app/inventory/reservations.py
++++ b/app/inventory/reservations.py
+@@ -43,17 +43,13 @@
+     async with db.transaction() as connection:
+         lines = await connection.fetch(
+             """
+-            UPDATE reservations SET status = 'committed' WHERE order_id = $1 AND status = 'held'
++            UPDATE reservations SET status = 'committed' WHERE order_id = $1 AND status IN ('held', 'committed')
+             RETURNING product_id, quantity
+             """,
+             order_id,
+         )
+         if not lines:
+-            sold = await connection.fetchval(
+-                "SELECT EXISTS (SELECT FROM reservations WHERE order_id = $1 AND status = 'committed')", order_id
+-            )
+-            if not sold:
+-                raise Conflict(f"order {order_id} has no open reservation")
++            raise Conflict(f"order {order_id} has no open reservation")
+         for line in sorted(lines, key=lambda line: line["product_id"]):
+             await connection.execute(
+                 "UPDATE stock SET stock = stock - $2, reserved = reserved - $2 WHERE product_id = $1",

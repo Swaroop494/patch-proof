@@ -1,0 +1,26 @@
+diff --git a/app/inventory/reservations.py b/app/inventory/reservations.py
+--- a/app/inventory/reservations.py
++++ b/app/inventory/reservations.py
+@@ -4,6 +4,8 @@
+ repeating a step or running it twice at once changes the stock only once. Rows are always taken in
+ product order, which keeps two orders with the same products from blocking each other.
+ """
++
++import asyncio
+ 
+ import asyncpg
+ 
+@@ -12,9 +14,12 @@
+ from app.inventory.models import Line
+ 
+ 
++_reserving = asyncio.Lock()
++
++
+ async def reserve(db: Database, order_id: int, lines: list[Line]) -> None:
+     """All lines or none."""
+-    async with db.transaction() as connection:
++    async with _reserving, db.transaction() as connection:
+         for line in sorted(lines, key=lambda line: line.product_id):
+             available = await connection.fetchval(
+                 "SELECT stock - reserved FROM stock WHERE product_id = $1", line.product_id

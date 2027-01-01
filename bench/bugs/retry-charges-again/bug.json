@@ -1,0 +1,14 @@
+{
+  "id": "retry-charges-again",
+  "title": "A lost answer from the provider charges the customer again",
+  "category": "reliability",
+  "split": "dev",
+  "service": "payments",
+  "files": [
+    "app/payments/provider_client.py"
+  ],
+  "commit_message": "Tell provider attempts apart in the provider's dashboard",
+  "scenario": "flaky_provider",
+  "symptom": "One order has two charges at the payment provider",
+  "description": "Every retry of a provider call uses a new idempotency key, so the provider treats it as a new request."
+}

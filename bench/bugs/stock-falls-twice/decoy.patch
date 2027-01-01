@@ -1,0 +1,12 @@
+diff --git a/app/inventory/reservations.py b/app/inventory/reservations.py
+--- a/app/inventory/reservations.py
++++ b/app/inventory/reservations.py
+@@ -52,7 +52,7 @@
+             raise Conflict(f"order {order_id} has no open reservation")
+         for line in sorted(lines, key=lambda line: line["product_id"]):
+             await connection.execute(
+-                "UPDATE stock SET stock = stock - $2, reserved = reserved - $2 WHERE product_id = $1",
++                "UPDATE stock SET stock = stock - $2, reserved = greatest(reserved - $2, 0) WHERE product_id = $1",
+                 line["product_id"],
+                 line["quantity"],
+             )

@@ -1,0 +1,14 @@
+{
+  "id": "stock-falls-twice",
+  "title": "Paying twice at once takes the goods twice",
+  "category": "concurrency",
+  "split": "heldout",
+  "service": "inventory",
+  "files": [
+    "app/inventory/reservations.py"
+  ],
+  "commit_message": "Let a repeated commit confirm the sale again",
+  "scenario": "double_click",
+  "symptom": "The stock falls by more than what was sold",
+  "description": "A repeated commit finds the lines it has committed before and takes them out of the stock again."
+}

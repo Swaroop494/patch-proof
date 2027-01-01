@@ -1,0 +1,34 @@
+diff --git a/app/orders/carts.py b/app/orders/carts.py
+--- a/app/orders/carts.py
++++ b/app/orders/carts.py
+@@ -46,20 +46,21 @@
+     """On top of what is in the cart already."""
+     if not await _products(catalog, [product_id]):
+         raise NotFound("product")
+-    added = await db.fetchval(
++    present = await db.fetchval(
++        "SELECT quantity FROM cart_items WHERE user_id = $1 AND product_id = $2", user_id, product_id
++    )
++    wanted = (present or 0) + quantity
++    if wanted > MAX_PER_LINE:
++        raise Conflict(f"at most {MAX_PER_LINE} of one product")
++    await db.execute(
+         """
+-        INSERT INTO cart_items AS item (user_id, product_id, quantity) VALUES ($1, $2, $3)
+-        ON CONFLICT (user_id, product_id) DO UPDATE SET quantity = item.quantity + excluded.quantity
+-            WHERE item.quantity + excluded.quantity <= $4
+-        RETURNING quantity
++        INSERT INTO cart_items (user_id, product_id, quantity) VALUES ($1, $2, $3)
++        ON CONFLICT (user_id, product_id) DO UPDATE SET quantity = excluded.quantity
+         """,
+         user_id,
+         product_id,
+-        quantity,
+-        MAX_PER_LINE,
++        wanted,
+     )
+-    if added is None:
+-        raise Conflict(f"at most {MAX_PER_LINE} of one product")
+ 
+ 
+ async def set_quantity(db: Database, user_id: int, product_id: int, quantity: int) -> None:

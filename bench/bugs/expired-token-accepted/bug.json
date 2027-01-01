@@ -1,0 +1,14 @@
+{
+  "id": "expired-token-accepted",
+  "title": "Expired sign-ins keep working",
+  "category": "security",
+  "split": "heldout",
+  "service": "orders",
+  "files": [
+    "app/common/tokens.py"
+  ],
+  "commit_message": "Simplify token checks",
+  "scenario": "security",
+  "symptom": "A token is accepted after it has expired",
+  "description": "The expiry time is signed into the token but no longer compared with the clock."
+}

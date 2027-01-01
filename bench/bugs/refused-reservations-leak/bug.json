@@ -1,0 +1,14 @@
+{
+  "id": "refused-reservations-leak",
+  "title": "Inventory stops answering after refused reservations",
+  "category": "resource-leak",
+  "split": "heldout",
+  "service": "inventory",
+  "files": [
+    "app/inventory/reservations.py"
+  ],
+  "commit_message": "Hold one connection for a whole reservation",
+  "scenario": "sold_out",
+  "symptom": "Reservations fail for everyone after some were refused",
+  "description": "The connection is handed back only when a reservation succeeds. Each refusal keeps one until the pool is empty."
+}

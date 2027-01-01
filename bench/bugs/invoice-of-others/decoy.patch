@@ -1,0 +1,12 @@
+diff --git a/app/orders/routes.py b/app/orders/routes.py
+--- a/app/orders/routes.py
++++ b/app/orders/routes.py
+@@ -79,7 +79,7 @@
+ @router.get("/orders/{order_id}/invoice")
+ async def invoice(order_id: Id, user: CurrentUser, db: Db) -> dict:
+     order = await repo.by_id(db, order_id)
+-    if order is None:
++    if order is None or order["user_id"] != user.id:
+         raise NotFound("order")
+     if order["status"] not in flows.SETTLED:
+         raise Conflict("only paid orders have an invoice")

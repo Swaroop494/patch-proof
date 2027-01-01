@@ -1,0 +1,14 @@
+{
+  "id": "listings-kept-forever",
+  "title": "Memory grows with every new search",
+  "category": "performance",
+  "split": "dev",
+  "service": "catalog",
+  "files": [
+    "app/catalog/views.py"
+  ],
+  "commit_message": "Keep listings in the process in front of Redis",
+  "scenario": "browsing",
+  "symptom": "The catalog keeps more memory after every wave of visitors",
+  "description": "Every listing is also stored in a module-level dict that nothing ever empties. Each new filter adds a page of products."
+}

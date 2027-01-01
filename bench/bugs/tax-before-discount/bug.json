@@ -1,0 +1,14 @@
+{
+  "id": "tax-before-discount",
+  "title": "Discounted orders are taxed on the full price",
+  "category": "correctness",
+  "split": "heldout",
+  "service": "orders",
+  "files": [
+    "app/orders/pricing.py"
+  ],
+  "commit_message": "Compute tax next to the subtotal",
+  "scenario": "shopping",
+  "symptom": "The amounts of orders with a coupon do not add up",
+  "description": "Tax is computed from the subtotal and ignores the discount."
+}

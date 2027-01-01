@@ -1,0 +1,14 @@
+diff --git a/app/inventory/reservations.py b/app/inventory/reservations.py
+--- a/app/inventory/reservations.py
++++ b/app/inventory/reservations.py
+@@ -14,6 +14,10 @@
+ 
+ async def reserve(db: Database, order_id: int, lines: list[Line]) -> None:
+     """All lines or none."""
++    for line in lines:
++        free = await db.fetchval("SELECT stock - reserved FROM stock WHERE product_id = $1", line.product_id)
++        if free is None or free < line.quantity:
++            raise Conflict(f"product {line.product_id} is out of stock")
+     connection = await db.acquire()
+     async with connection.transaction():
+         for line in sorted(lines, key=lambda line: line.product_id):

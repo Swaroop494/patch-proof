@@ -1,0 +1,19 @@
+diff --git a/app/orders/carts.py b/app/orders/carts.py
+--- a/app/orders/carts.py
++++ b/app/orders/carts.py
+@@ -54,12 +54,12 @@
+         raise Conflict(f"at most {MAX_PER_LINE} of one product")
+     await db.execute(
+         """
+-        INSERT INTO cart_items (user_id, product_id, quantity) VALUES ($1, $2, $3)
+-        ON CONFLICT (user_id, product_id) DO UPDATE SET quantity = excluded.quantity
++        INSERT INTO cart_items AS item (user_id, product_id, quantity) VALUES ($1, $2, $3)
++        ON CONFLICT (user_id, product_id) DO UPDATE SET quantity = item.quantity + excluded.quantity
+         """,
+         user_id,
+         product_id,
+-        wanted,
++        quantity,
+     )
+ 
+ 

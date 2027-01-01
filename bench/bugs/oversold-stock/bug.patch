@@ -1,0 +1,27 @@
+diff --git a/app/inventory/reservations.py b/app/inventory/reservations.py
+--- a/app/inventory/reservations.py
++++ b/app/inventory/reservations.py
+@@ -16,17 +16,14 @@
+     """All lines or none."""
+     async with db.transaction() as connection:
+         for line in sorted(lines, key=lambda line: line.product_id):
+-            reserved = await connection.fetchval(
+-                """
+-                UPDATE stock SET reserved = reserved + $2
+-                WHERE product_id = $1 AND stock - reserved >= $2
+-                RETURNING product_id
+-                """,
+-                line.product_id,
+-                line.quantity,
++            available = await connection.fetchval(
++                "SELECT stock - reserved FROM stock WHERE product_id = $1", line.product_id
+             )
+-            if reserved is None:
++            if available is None or available < line.quantity:
+                 raise Conflict(f"product {line.product_id} is out of stock")
++            await connection.execute(
++                "UPDATE stock SET reserved = reserved + $2 WHERE product_id = $1", line.product_id, line.quantity
++            )
+             try:
+                 await connection.execute(
+                     "INSERT INTO reservations (order_id, product_id, quantity) VALUES ($1, $2, $3)",

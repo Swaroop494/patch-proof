@@ -1,0 +1,14 @@
+{
+  "id": "dispute-forgotten",
+  "title": "A dispute that arrives early is never booked",
+  "category": "data-integrity",
+  "split": "dev",
+  "service": "payments",
+  "files": [
+    "app/payments/webhooks.py"
+  ],
+  "commit_message": "Answer duplicate webhooks without opening a transaction",
+  "scenario": "webhooks",
+  "symptom": "The shop's refunds do not match the provider's",
+  "description": "An event is remembered before it is applied and outside that transaction. If applying fails, the redelivery counts as a duplicate."
+}

@@ -1,0 +1,31 @@
+diff --git a/app/payments/webhooks.py b/app/payments/webhooks.py
+--- a/app/payments/webhooks.py
++++ b/app/payments/webhooks.py
+@@ -11,19 +11,15 @@
+ 
+ 
+ async def receive(db: Database, event: Event) -> str:
+-    """Apply an event once. The provider sends it again until we answer with success.
+-
+-    Remembering the event and acting on it is one transaction: a failure forgets the event as well,
+-    and the next delivery gets its chance.
+-    """
++    """Apply an event once. The provider sends it again until we answer with success."""
++    new = await db.fetchval(
++        "INSERT INTO webhook_events (event_id, type) VALUES ($1, $2) ON CONFLICT DO NOTHING RETURNING event_id",
++        event.id,
++        event.type,
++    )
++    if new is None:
++        return "duplicate"
+     async with db.transaction() as connection:
+-        new = await connection.fetchval(
+-            "INSERT INTO webhook_events (event_id, type) VALUES ($1, $2) ON CONFLICT DO NOTHING RETURNING event_id",
+-            event.id,
+-            event.type,
+-        )
+-        if new is None:
+-            return "duplicate"
+         await _apply(connection, event)
+     log.info("webhook_applied", extra={"event_id": event.id, "type": event.type})
+     return "applied"

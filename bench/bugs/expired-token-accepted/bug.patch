@@ -1,0 +1,12 @@
+diff --git a/app/common/tokens.py b/app/common/tokens.py
+--- a/app/common/tokens.py
++++ b/app/common/tokens.py
+@@ -25,7 +25,4 @@
+     body, _, signature = token.partition(".")
+     if not hmac.compare_digest(signature.encode(), _sign(body, secret).encode()):
+         raise InvalidToken("bad signature")
+-    claims = json.loads(base64.urlsafe_b64decode(body))
+-    if claims["exp"] <= time.time():
+-        raise InvalidToken("expired")
+-    return claims
++    return json.loads(base64.urlsafe_b64decode(body))

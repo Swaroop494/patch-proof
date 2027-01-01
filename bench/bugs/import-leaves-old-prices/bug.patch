@@ -1,0 +1,12 @@
+diff --git a/app/catalog/routes.py b/app/catalog/routes.py
+--- a/app/catalog/routes.py
++++ b/app/catalog/routes.py
+@@ -55,7 +55,7 @@
+     if len({product.sku for product in body.products}) < len(body.products):
+         raise ShopError(422, "the same SKU appears twice")
+     products = await repo.upsert(db, body.products)
+-    await views.changed(cache, [product["id"] for product in products])
++    await cache.bump_generation("catalog")
+     return {"imported": len(products)}
+ 
+ 

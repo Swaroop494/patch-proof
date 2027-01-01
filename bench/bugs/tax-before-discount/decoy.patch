@@ -1,0 +1,11 @@
+diff --git a/app/orders/pricing.py b/app/orders/pricing.py
+--- a/app/orders/pricing.py
++++ b/app/orders/pricing.py
+@@ -44,5 +44,6 @@
+     """Tax is rounded once per order."""
+     subtotal = sum(line.unit_price_cents * line.quantity for line in lines)
+     off = discount(subtotal, coupon)
+-    tax = share(subtotal, tax_basis_points, 10_000)
++    taxed = subtotal - off if coupon and coupon.percent_off else subtotal
++    tax = share(taxed, tax_basis_points, 10_000)
+     return Totals(subtotal, off, tax, subtotal - off + tax)

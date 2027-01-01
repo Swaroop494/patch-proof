@@ -1,0 +1,12 @@
+diff --git a/app/orders/repo.py b/app/orders/repo.py
+--- a/app/orders/repo.py
++++ b/app/orders/repo.py
+@@ -48,7 +48,7 @@
+             free = await connection.fetchval("SELECT uses < max_uses FROM coupons WHERE code = $1", coupon.code)
+             if not free:
+                 raise Conflict("this coupon is used up")
+-            await connection.execute("UPDATE coupons SET uses = uses + 1 WHERE code = $1", coupon.code)
++            await connection.execute("UPDATE coupons SET uses = least(uses + 1, max_uses) WHERE code = $1", coupon.code)
+         await connection.execute(
+             """
+             INSERT INTO order_lines (order_id, product_id, name, unit_price_cents, quantity)

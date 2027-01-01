@@ -1,0 +1,14 @@
+{
+  "id": "refunds-exceed-payment",
+  "title": "Refunds made together exceed the payment",
+  "category": "concurrency",
+  "split": "heldout",
+  "service": "payments",
+  "files": [
+    "app/payments/refunds.py"
+  ],
+  "commit_message": "Do not block other readers while a refund is checked",
+  "scenario": "refund_desk",
+  "symptom": "A customer gets back more than they paid",
+  "description": "The payment is read without a lock, so overlapping refunds each see the whole amount as refundable."
+}

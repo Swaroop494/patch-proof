@@ -1,0 +1,12 @@
+diff --git a/app/catalog/views.py b/app/catalog/views.py
+--- a/app/catalog/views.py
++++ b/app/catalog/views.py
+@@ -47,6 +47,8 @@
+             "has_next": query.page < pages,
+         }
+         await cache.set(key, found, LISTING_TTL_S)
++        if len(_pages) >= 5000:
++            _pages.clear()
+         _pages[key] = found
+     return found
+ 

@@ -1,0 +1,28 @@
+diff --git a/app/catalog/views.py b/app/catalog/views.py
+--- a/app/catalog/views.py
++++ b/app/catalog/views.py
+@@ -11,6 +11,7 @@
+ LISTING_TTL_S = 60
+ # Crawlers ask for products that do not exist over and over, so a miss is remembered too.
+ MISSING = {"missing": True}
++_pages: dict[str, dict] = {}
+ 
+ 
+ def _product_key(product_id: int) -> str:
+@@ -34,7 +35,7 @@
+ 
+ async def listing(db: Database, cache: JsonCache, query: Search) -> dict:
+     key = _listing_key(await cache.generation("catalog"), query)
+-    found = await cache.get(key)
++    found = _pages.get(key) or await cache.get(key)
+     if found is None:
+         items, total = await repo.search(db, query)
+         pages = -(-total // query.size)
+@@ -46,6 +47,7 @@
+             "has_next": query.page < pages,
+         }
+         await cache.set(key, found, LISTING_TTL_S)
++        _pages[key] = found
+     return found
+ 
+ 
