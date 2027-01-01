@@ -1,0 +1,36 @@
+[project]
+name = "patchproof"
+version = "0.1.0"
+description = "An agent that does not just suggest fixes, but has to prove them."
+requires-python = ">=3.12,<3.14"
+dependencies = ["fastapi>=0.115", "httpx>=0.27", "uvicorn>=0.30"]
+
+[project.scripts]
+patchproof = "patchproof.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "pytest-xdist>=3", "ruff>=0.8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["patchproof"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-n 4"
+markers = ["docker: needs the sandbox image"]
+
+[tool.ruff]
+line-length = 110
+extend-exclude = ["shop", "bench", "dashboard", "sandbox"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S"]
+ignore = ["S603", "S607", "S608", "E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S"]
+"patchproof/runner.py" = ["S108", "S314"]
