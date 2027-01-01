@@ -184,6 +184,17 @@ def report(bug_ids: list[str], model_name: str, trials: dict, judged: dict, atta
     }  # fmt: skip
 
 
+def split_notes(judged: dict, split_of: Callable[[str], str]) -> list[str]:
+    """The gate's counts for each split: only the held-out ones were never used to improve it."""
+    notes = []
+    for split, name in (("dev", "Development bugs, used to improve the gate"), ("heldout", "Held-out bugs, never used to improve it")):
+        right, wrong = ([r["passed"] for (b, k), r in judged.items() if k == kind and split_of(b) == split] for kind in ("correct", "decoy"))
+        if right:
+            notes.append(f"{name}: {sum(right)} of {len(right)} correct fixes accepted, "
+                         f"{len(wrong) - sum(wrong)} of {len(wrong)} wrong fixes caught.")  # fmt: skip
+    return notes
+
+
 def write_report(data: dict, trials: dict) -> Path:
     """Save the report, and the full gate runs as recordings the dashboard can replay."""
     config.RESULTS.mkdir(exist_ok=True)
@@ -202,5 +213,6 @@ def main(bug_ids: list[str], model: Model | None, parts: set[str]) -> Path:
     trials = setups(bug_ids, model) if model and "setups" in parts else {}
     attacked = attacks.run_all(model) if model and "attacks" in parts else None
     notes = [f"{len(bug_ids)} bugs, one run per bug and setup. Small sample: read the counts, not just the rates.",
-             "Gate calibration judges reference fixes and hand-written wrong fixes; no model takes part."]  # fmt: skip
+             "Gate calibration judges reference fixes and hand-written wrong fixes; no model takes part.",
+             *split_notes(judged, lambda b: benchfiles.bug(b)["split"])]  # fmt: skip
     return write_report(report(bug_ids, model.name if model else "none", trials, judged, attacked, notes), trials)
