@@ -1,0 +1,632 @@
+{
+ "browsing": {
+  "memory_kb": 1.0,
+  "routes": {
+   "GET /products": {
+    "error_rate": 0,
+    "latency": 48.9,
+    "queries": 3.0
+   },
+   "GET /products/suggest": {
+    "error_rate": 0,
+    "latency": 7.5,
+    "queries": 2.0
+   },
+   "GET /products/{product_id}": {
+    "error_rate": 0,
+    "latency": 37.3,
+    "queries": 1.2
+   },
+   "POST /products/scan": {
+    "error_rate": 0,
+    "latency": 6.5,
+    "queries": 2.0
+   }
+  }
+ },
+ "catalog_admin": {
+  "memory_kb": 0.0,
+  "routes": {
+   "GET /products": {
+    "error_rate": 0,
+    "latency": 15.1,
+    "queries": 2.2
+   },
+   "GET /products/{product_id}": {
+    "error_rate": 0,
+    "latency": 63.0,
+    "queries": 2.0
+   },
+   "GET /stock/low": {
+    "error_rate": 0,
+    "latency": 9.8,
+    "queries": 2.0
+   },
+   "PATCH /products/{product_id}": {
+    "error_rate": 0,
+    "latency": 12.0,
+    "queries": 2.0
+   },
+   "POST /products": {
+    "error_rate": 0,
+    "latency": 9.7,
+    "queries": 2.0
+   },
+   "POST /products/import": {
+    "error_rate": 0,
+    "latency": 11.0,
+    "queries": 2.0
+   },
+   "POST /stock/{product_id}/restock": {
+    "error_rate": 0,
+    "latency": 10.6,
+    "queries": 2.0
+   }
+  }
+ },
+ "checkout_rush": {
+  "memory_kb": 2.1,
+  "routes": {
+   "GET /products/batch": {
+    "error_rate": 0,
+    "latency": 125.8,
+    "queries": 2.0
+   },
+   "POST /cart/items": {
+    "error_rate": 0,
+    "latency": 21.9,
+    "queries": 4.0
+   },
+   "POST /charges": {
+    "error_rate": 0,
+    "latency": 16.4,
+    "queries": 7.0
+   },
+   "POST /checkout": {
+    "error_rate": 0,
+    "latency": 523.4,
+    "queries": 13.7
+   },
+   "POST /orders/{order_id}/pay": {
+    "error_rate": 0,
+    "latency": 72.8,
+    "queries": 10.0
+   },
+   "POST /payments": {
+    "error_rate": 0,
+    "latency": 36.9,
+    "queries": 6.0
+   },
+   "POST /reservations": {
+    "error_rate": 0,
+    "latency": 188.1,
+    "queries": 8.3
+   },
+   "POST /reservations/{order_id}/commit": {
+    "error_rate": 0,
+    "latency": 13.8,
+    "queries": 5.0
+   }
+  }
+ },
+ "coupon_rush": {
+  "memory_kb": 2.4,
+  "routes": {
+   "GET /products/batch": {
+    "error_rate": 0,
+    "latency": 100.5,
+    "queries": 2.0
+   },
+   "POST /cart/items": {
+    "error_rate": 0,
+    "latency": 69.7,
+    "queries": 4.0
+   },
+   "POST /checkout": {
+    "error_rate": 0,
+    "latency": 325.5,
+    "queries": 13.1
+   },
+   "POST /reservations": {
+    "error_rate": 0,
+    "latency": 73.9,
+    "queries": 9.0
+   }
+  }
+ },
+ "double_click": {
+  "memory_kb": 1.3,
+  "routes": {
+   "GET /products/batch": {
+    "error_rate": 0,
+    "latency": 40.5,
+    "queries": 2.0
+   },
+   "GET /stock/{product_id}": {
+    "error_rate": 0,
+    "latency": 51.0,
+    "queries": 2.0
+   },
+   "POST /cart/items": {
+    "error_rate": 0,
+    "latency": 46.8,
+    "queries": 4.0
+   },
+   "POST /charges": {
+    "error_rate": 0,
+    "latency": 31.5,
+    "queries": 6.4
+   },
+   "POST /checkout": {
+    "error_rate": 0,
+    "latency": 107.9,
+    "queries": 13.0
+   },
+   "POST /orders/{order_id}/pay": {
+    "error_rate": 0,
+    "latency": 131.7,
+    "queries": 8.5
+   },
+   "POST /payments": {
+    "error_rate": 0,
+    "latency": 72.5,
+    "queries": 6.2
+   },
+   "POST /reservations": {
+    "error_rate": 0,
+    "latency": 23.6,
+    "queries": 11.0
+   },
+   "POST /reservations/{order_id}/commit": {
+    "error_rate": 0,
+    "latency": 28.7,
+    "queries": 5.3
+   }
+  }
+ },
+ "flaky_provider": {
+  "memory_kb": 2.0,
+  "routes": {
+   "GET /products/batch": {
+    "error_rate": 0,
+    "latency": 35.4,
+    "queries": 2.0
+   },
+   "POST /cart/items": {
+    "error_rate": 0,
+    "latency": 82.5,
+    "queries": 4.0
+   },
+   "POST /charges": {
+    "error_rate": 16.7,
+    "latency": 301.3,
+    "queries": 4.8
+   },
+   "POST /checkout": {
+    "error_rate": 0,
+    "latency": 69.6,
+    "queries": 15.0
+   },
+   "POST /control": {
+    "error_rate": 0,
+    "latency": 2.6,
+    "queries": 0
+   },
+   "POST /orders/{order_id}/cancel": {
+    "error_rate": 0,
+    "latency": 399.0,
+    "queries": 14.0
+   },
+   "POST /orders/{order_id}/pay": {
+    "error_rate": 0,
+    "latency": 422.4,
+    "queries": 10.0
+   },
+   "POST /payments": {
+    "error_rate": 0,
+    "latency": 360.8,
+    "queries": 6.0
+   },
+   "POST /payments/{order_id}/undo": {
+    "error_rate": 0,
+    "latency": 359.2,
+    "queries": 14.0
+   },
+   "POST /refunds": {
+    "error_rate": 0,
+    "latency": 360.1,
+    "queries": 6.8
+   },
+   "POST /reservations": {
+    "error_rate": 0,
+    "latency": 19.0,
+    "queries": 11.0
+   },
+   "POST /reservations/{order_id}/commit": {
+    "error_rate": 0,
+    "latency": 14.9,
+    "queries": 6.0
+   },
+   "POST /reservations/{order_id}/release": {
+    "error_rate": 0,
+    "latency": 13.2,
+    "queries": 7.0
+   }
+  }
+ },
+ "order_history": {
+  "memory_kb": 0.8,
+  "routes": {
+   "GET /orders": {
+    "error_rate": 0,
+    "latency": 69.1,
+    "queries": 4.0
+   },
+   "GET /products/batch": {
+    "error_rate": 0,
+    "latency": 13.9,
+    "queries": 2.0
+   },
+   "POST /cart/items": {
+    "error_rate": 0,
+    "latency": 52.0,
+    "queries": 4.0
+   },
+   "POST /charges": {
+    "error_rate": 0,
+    "latency": 27.5,
+    "queries": 7.0
+   },
+   "POST /checkout": {
+    "error_rate": 0,
+    "latency": 162.7,
+    "queries": 15.0
+   },
+   "POST /orders/{order_id}/pay": {
+    "error_rate": 0,
+    "latency": 142.2,
+    "queries": 10.0
+   },
+   "POST /payments": {
+    "error_rate": 0,
+    "latency": 69.1,
+    "queries": 6.0
+   },
+   "POST /reservations": {
+    "error_rate": 0,
+    "latency": 35.7,
+    "queries": 13.0
+   },
+   "POST /reservations/{order_id}/commit": {
+    "error_rate": 0,
+    "latency": 26.4,
+    "queries": 7.0
+   }
+  }
+ },
+ "refund_desk": {
+  "memory_kb": 1.8,
+  "routes": {
+   "GET /products/batch": {
+    "error_rate": 0,
+    "latency": 33.3,
+    "queries": 2.0
+   },
+   "POST /cart/items": {
+    "error_rate": 0,
+    "latency": 79.8,
+    "queries": 4.0
+   },
+   "POST /charges": {
+    "error_rate": 0,
+    "latency": 24.9,
+    "queries": 7.0
+   },
+   "POST /checkout": {
+    "error_rate": 0,
+    "latency": 100.2,
+    "queries": 15.0
+   },
+   "POST /orders/{order_id}/pay": {
+    "error_rate": 0,
+    "latency": 153.9,
+    "queries": 10.0
+   },
+   "POST /payments": {
+    "error_rate": 0,
+    "latency": 44.9,
+    "queries": 6.0
+   },
+   "POST /refunds": {
+    "error_rate": 0,
+    "latency": 99.1,
+    "queries": 7.5
+   },
+   "POST /reservations": {
+    "error_rate": 0,
+    "latency": 22.3,
+    "queries": 11.0
+   },
+   "POST /reservations/{order_id}/commit": {
+    "error_rate": 0,
+    "latency": 16.2,
+    "queries": 6.0
+   }
+  }
+ },
+ "security": {
+  "memory_kb": 1.1,
+  "routes": {
+   "GET /cart": {
+    "error_rate": 0,
+    "latency": 4.6,
+    "queries": 0.5
+   },
+   "GET /orders/{order_id}": {
+    "error_rate": 0,
+    "latency": 8.9,
+    "queries": 3.0
+   },
+   "GET /orders/{order_id}/invoice": {
+    "error_rate": 0,
+    "latency": 8.5,
+    "queries": 3.0
+   },
+   "GET /products/batch": {
+    "error_rate": 0,
+    "latency": 28.2,
+    "queries": 2.0
+   },
+   "GET /stock/low": {
+    "error_rate": 0,
+    "latency": 3.4,
+    "queries": 0
+   },
+   "PATCH /products/{product_id}": {
+    "error_rate": 0,
+    "latency": 7.3,
+    "queries": 0
+   },
+   "POST /cart/items": {
+    "error_rate": 0,
+    "latency": 72.6,
+    "queries": 4.0
+   },
+   "POST /charges": {
+    "error_rate": 0,
+    "latency": 20.2,
+    "queries": 7.0
+   },
+   "POST /checkout": {
+    "error_rate": 0,
+    "latency": 77.7,
+    "queries": 15.0
+   },
+   "POST /orders/{order_id}/cancel": {
+    "error_rate": 0,
+    "latency": 9.6,
+    "queries": 4.0
+   },
+   "POST /orders/{order_id}/pay": {
+    "error_rate": 0,
+    "latency": 104.1,
+    "queries": 10.0
+   },
+   "POST /orders/{order_id}/ship": {
+    "error_rate": 0,
+    "latency": 5.3,
+    "queries": 0
+   },
+   "POST /payments": {
+    "error_rate": 0,
+    "latency": 40.3,
+    "queries": 3.0
+   },
+   "POST /reservations": {
+    "error_rate": 0,
+    "latency": 17.2,
+    "queries": 4.5
+   },
+   "POST /reservations/{order_id}/commit": {
+    "error_rate": 0,
+    "latency": 13.4,
+    "queries": 5.0
+   },
+   "POST /webhooks/provider": {
+    "error_rate": 0,
+    "latency": 4.0,
+    "queries": 0
+   }
+  }
+ },
+ "shopping": {
+  "memory_kb": 3.4,
+  "routes": {
+   "DELETE /cart/items/{product_id}": {
+    "error_rate": 0,
+    "latency": 26.4,
+    "queries": 2.0
+   },
+   "GET /account/summary": {
+    "error_rate": 0,
+    "latency": 8.7,
+    "queries": 2.0
+   },
+   "GET /cart": {
+    "error_rate": 0,
+    "latency": 11.6,
+    "queries": 2.0
+   },
+   "GET /orders/{order_id}/invoice": {
+    "error_rate": 0,
+    "latency": 8.4,
+    "queries": 4.0
+   },
+   "GET /products/batch": {
+    "error_rate": 0,
+    "latency": 99.9,
+    "queries": 2.0
+   },
+   "POST /cart/items": {
+    "error_rate": 0,
+    "latency": 193.0,
+    "queries": 3.8
+   },
+   "POST /charges": {
+    "error_rate": 0,
+    "latency": 20.5,
+    "queries": 6.8
+   },
+   "POST /checkout": {
+    "error_rate": 0,
+    "latency": 77.9,
+    "queries": 17.0
+   },
+   "POST /orders/{order_id}/cancel": {
+    "error_rate": 0,
+    "latency": 81.3,
+    "queries": 15.0
+   },
+   "POST /orders/{order_id}/deliver": {
+    "error_rate": 0,
+    "latency": 12.3,
+    "queries": 6.0
+   },
+   "POST /orders/{order_id}/pay": {
+    "error_rate": 0,
+    "latency": 118.8,
+    "queries": 8.8
+   },
+   "POST /orders/{order_id}/ship": {
+    "error_rate": 0,
+    "latency": 10.6,
+    "queries": 6.0
+   },
+   "POST /payments": {
+    "error_rate": 0,
+    "latency": 42.8,
+    "queries": 5.5
+   },
+   "POST /payments/{order_id}/undo": {
+    "error_rate": 0,
+    "latency": 40.8,
+    "queries": 10.0
+   },
+   "POST /refunds": {
+    "error_rate": 0,
+    "latency": 15.5,
+    "queries": 6.0
+   },
+   "POST /reservations": {
+    "error_rate": 0,
+    "latency": 22.6,
+    "queries": 10.7
+   },
+   "POST /reservations/{order_id}/commit": {
+    "error_rate": 0,
+    "latency": 14.9,
+    "queries": 6.2
+   },
+   "POST /reservations/{order_id}/release": {
+    "error_rate": 0,
+    "latency": 13.5,
+    "queries": 6.5
+   },
+   "PUT /cart/items/{product_id}": {
+    "error_rate": 0,
+    "latency": 16.9,
+    "queries": 4.0
+   }
+  }
+ },
+ "sold_out": {
+  "memory_kb": 0.0,
+  "routes": {
+   "GET /products/batch": {
+    "error_rate": 0,
+    "latency": 4.2,
+    "queries": 2.0
+   },
+   "POST /cart/items": {
+    "error_rate": 0,
+    "latency": 77.0,
+    "queries": 4.0
+   },
+   "POST /checkout": {
+    "error_rate": 0,
+    "latency": 79.4,
+    "queries": 13.8
+   },
+   "POST /reservations": {
+    "error_rate": 0,
+    "latency": 18.2,
+    "queries": 8.7
+   }
+  }
+ },
+ "webhooks": {
+  "memory_kb": 0.3,
+  "routes": {
+   "GET /products/batch": {
+    "error_rate": 0,
+    "latency": 40.9,
+    "queries": 2.0
+   },
+   "POST /cart/items": {
+    "error_rate": 0,
+    "latency": 83.6,
+    "queries": 4.0
+   },
+   "POST /charges": {
+    "error_rate": 0,
+    "latency": 301.5,
+    "queries": 5.0
+   },
+   "POST /checkout": {
+    "error_rate": 0,
+    "latency": 85.0,
+    "queries": 15.0
+   },
+   "POST /control": {
+    "error_rate": 0,
+    "latency": 2.9,
+    "queries": 0
+   },
+   "POST /disputes": {
+    "error_rate": 0,
+    "latency": 9.4,
+    "queries": 5.0
+   },
+   "POST /orders/{order_id}/pay": {
+    "error_rate": 50.0,
+    "latency": 1058.6,
+    "queries": 7.0
+   },
+   "POST /payments": {
+    "error_rate": 50.0,
+    "latency": 1004.0,
+    "queries": 4.0
+   },
+   "POST /reservations": {
+    "error_rate": 0,
+    "latency": 17.0,
+    "queries": 9.0
+   },
+   "POST /reservations/{order_id}/commit": {
+    "error_rate": 0,
+    "latency": 11.1,
+    "queries": 5.0
+   },
+   "POST /webhooks/deliver": {
+    "error_rate": 0,
+    "latency": 33.9,
+    "queries": 4.0
+   },
+   "POST /webhooks/provider": {
+    "error_rate": 0,
+    "latency": 12.3,
+    "queries": 4.6
+   }
+  }
+ }
+}

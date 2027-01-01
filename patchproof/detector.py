@@ -12,6 +12,7 @@ P95_MS = 250.0
 QUERIES = 12.0  # per request
 MEMORY_KB = 256.0  # kept after the same traffic ran twice
 MARGIN = 1.6
+LATENCY_MARGIN = 3.0  # time depends on how busy the host is, counts do not
 
 PUBLIC = ("title", "summary", "severity", "service", "signals", "routes", "logs", "spans", "series")
 SEVERITY = {"security": "critical", "business_rule": "critical", "error_rate": "high", "memory": "medium",
@@ -63,9 +64,13 @@ def assess(observation: dict, healthy: dict | None = None) -> list[dict]:
                    service=record["service"], detail=str(record.get("expectation", "")))  # fmt: skip
     rules = defaultdict(list)
     for violation in observation["violations"]:
-        rules[violation["rule"], violation["service"]].append(violation["detail"])
-    for (rule, service), details in rules.items():
-        signal("business_rule", rule, len(details), 0, "violations", service=service, detail="; ".join(details[:3]))
+        rules[violation["rule"], violation["service"], ""].append(violation["detail"])
+    for record in observation["logs"]:
+        if record.get("msg") == "rule_probe_failed":
+            rules[record["expectation"], record["service"], record["route"]].append(str(record.get("detail", "")))
+    for (rule, service, route), details in rules.items():
+        where = {"route": route} if route else {}
+        signal("business_rule", rule, len(details), 0, "violations", service=service, detail="; ".join(details[:3]), **where)
     for route, stats in route_stats(observation["spans"]).items():
         known = seen.get("routes", {}).get(route, {})
         for kind, default, unit, label in (
@@ -73,7 +78,7 @@ def assess(observation: dict, healthy: dict | None = None) -> list[dict]:
             ("latency", P95_MS, "ms", "p95 latency of"),
             ("queries", QUERIES, "per request", "Queries of"),
         ):
-            limit = max(default, known.get(kind, 0) * MARGIN)
+            limit = max(default, known.get(kind, 0) * (LATENCY_MARGIN if kind == "latency" else MARGIN))
             if kind == "queries" and known:
                 limit = known[kind] * MARGIN + 1
             if stats[kind] > limit:
