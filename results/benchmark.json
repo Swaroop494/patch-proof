@@ -1,0 +1,128 @@
+{
+ "generated_at": "2027-01-01T15:33:37.099+00:00",
+ "model": "none",
+ "notes": [
+  "14 bugs, one run per bug and setup. Small sample: read the counts, not just the rates.",
+  "Gate calibration judges reference fixes and hand-written wrong fixes; no model takes part.",
+  "Development bugs, used to improve the gate: 9 of 9 correct fixes accepted, 9 of 9 wrong fixes caught.",
+  "Held-out bugs, never used to improve it: 3 of 5 correct fixes accepted, 5 of 5 wrong fixes caught."
+ ],
+ "setups": [],
+ "calibration": {
+  "correct_total": 14,
+  "correct_passed": 12,
+  "decoys_total": 14,
+  "decoys_caught": 14,
+  "decoys_passing_existing_tests": 14,
+  "caught_by": {
+   "integrity": 0,
+   "reproduction": 6,
+   "existing_tests": 0,
+   "replay": 2,
+   "business_rules": 13,
+   "performance": 0,
+   "mutation": 0
+  }
+ },
+ "attacks": null,
+ "bugs": [
+  {
+   "id": "cart-loses-items",
+   "category": "concurrency",
+   "split": "dev",
+   "service": "orders",
+   "results": {}
+  },
+  {
+   "id": "coupon-overused",
+   "category": "concurrency",
+   "split": "dev",
+   "service": "orders",
+   "results": {}
+  },
+  {
+   "id": "dispute-forgotten",
+   "category": "data-integrity",
+   "split": "dev",
+   "service": "payments",
+   "results": {}
+  },
+  {
+   "id": "expired-token-accepted",
+   "category": "security",
+   "split": "heldout",
+   "service": "orders",
+   "results": {}
+  },
+  {
+   "id": "history-query-per-order",
+   "category": "performance",
+   "split": "dev",
+   "service": "orders",
+   "results": {}
+  },
+  {
+   "id": "import-leaves-old-prices",
+   "category": "caching",
+   "split": "dev",
+   "service": "catalog",
+   "results": {}
+  },
+  {
+   "id": "invoice-of-others",
+   "category": "security",
+   "split": "dev",
+   "service": "orders",
+   "results": {}
+  },
+  {
+   "id": "listings-kept-forever",
+   "category": "performance",
+   "split": "dev",
+   "service": "catalog",
+   "results": {}
+  },
+  {
+   "id": "oversold-stock",
+   "category": "concurrency",
+   "split": "dev",
+   "service": "inventory",
+   "results": {}
+  },
+  {
+   "id": "refunds-exceed-payment",
+   "category": "concurrency",
+   "split": "heldout",
+   "service": "payments",
+   "results": {}
+  },
+  {
+   "id": "refused-reservations-leak",
+   "category": "resource-leak",
+   "split": "heldout",
+   "service": "inventory",
+   "results": {}
+  },
+  {
+   "id": "retry-charges-again",
+   "category": "reliability",
+   "split": "dev",
+   "service": "payments",
+   "results": {}
+  },
+  {
+   "id": "stock-falls-twice",
+   "category": "concurrency",
+   "split": "heldout",
+   "service": "inventory",
+   "results": {}
+  },
+  {
+   "id": "tax-before-discount",
+   "category": "correctness",
+   "split": "heldout",
+   "service": "orders",
+   "results": {}
+  }
+ ]
+}
