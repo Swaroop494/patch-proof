@@ -22,7 +22,7 @@ from .workspace import Workspace
 log = logging.getLogger(__name__)
 RUNS = config.DATA / "evaluation"
 CHECKS = [check for phase in PHASES for check in phase]
-WORKERS = 3
+WORKERS = config.SANDBOXES
 
 
 def is_correct(bug_id: str, patched: Tree) -> bool:

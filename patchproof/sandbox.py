@@ -12,6 +12,8 @@ import threading
 import uuid
 from pathlib import Path
 
+from .config import SANDBOXES
+
 IMAGE = "patchproof-sandbox:latest"
 RUNNER = Path(__file__).with_name("runner.py")
 MAX_OUTPUT = 32 * 1024 * 1024
@@ -20,8 +22,7 @@ HARDENING = [
     "--security-opt", "no-new-privileges", "--memory", "1g", "--memory-swap", "1g", "--cpus", "2",
     "--pids-limit", "256",
 ]  # fmt: skip
-# shortcut: fixed at three 1 GB containers for an 8 GB Docker VM, make it a setting when a bigger host runs this
-_slots = threading.Semaphore(3)
+_slots = threading.Semaphore(SANDBOXES)  # each may use 1 GB and two cores
 
 Tree = dict[str, str]
 

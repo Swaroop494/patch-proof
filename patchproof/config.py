@@ -37,3 +37,4 @@ API_KEY = setting("API_KEY") or os.environ.get("NVIDIA_API_KEY", "")
 BASE_URL = setting("BASE_URL", "https://integrate.api.nvidia.com/v1").rstrip("/")
 MODEL = setting("MODEL", "nvidia/nemotron-3-ultra-550b-a55b")
 RPM = int(setting("RPM", "35"))
+SANDBOXES = int(setting("SANDBOXES", "3"))  # containers at the same time; 1 is kind to a small machine
