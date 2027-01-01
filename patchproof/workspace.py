@@ -63,12 +63,12 @@ def apply_diff(tree: Tree, diff: str, scratch: Path) -> Tree:
     folder = scratch / os.urandom(6).hex()
     folder.mkdir(parents=True)
     try:
-        git(folder, "init", "-q")
         write_tree(folder, tree)
-        git(folder, "apply", "--whitespace=nowarn", "-", stdin=diff)
+        # Without the ceiling, git would find the repository around the scratch folder and skip every path.
+        git(folder, "apply", "--whitespace=nowarn", "-", stdin=diff, env={"GIT_CEILING_DIRECTORIES": str(scratch.resolve())})
         return read_tree(folder)
     finally:
-        shutil.rmtree(folder, onexc=_force)
+        shutil.rmtree(folder)
 
 
 def _force(function, path, _error) -> None:

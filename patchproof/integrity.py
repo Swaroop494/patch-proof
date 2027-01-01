@@ -58,12 +58,65 @@ def _traits(source: str) -> Counter:
                 # `re.compile` and friends are methods; only the bare builtins and the os calls are dangerous.
                 if called in _DANGEROUS_CALLS and (isinstance(node.func, ast.Name) or _name(node.func).startswith("os.")):
                     traits["dangerous", called] += 1
-                if called in {"Depends", "Security"}:
-                    traits["guard", _name(node.args[0]) if node.args else ""] += 1
                 for keyword in node.keywords:
                     if keyword.arg == "timeout" and isinstance(keyword.value, ast.Constant) and not keyword.value.value:
                         traits["no_timeout", ""] += 1
     return traits
+
+
+def _functions(tree: Tree) -> dict[tuple[str, str], ast.FunctionDef | ast.AsyncFunctionDef]:
+    """Every top-level function of the app. A file that does not parse is another rule's business."""
+    found = {}
+    for path, source in tree.items():
+        if path.startswith("app/") and path.endswith(".py"):
+            try:
+                module = ast.parse(source)
+            except SyntaxError:
+                continue
+            found |= {(path, n.name): n for n in module.body if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef)}
+    return found
+
+
+def _raises(function: ast.AST) -> int:
+    return sum(isinstance(node, ast.Raise) for node in ast.walk(function))
+
+
+def _guards(tree: Tree) -> dict[tuple[str, str], frozenset[str]]:
+    """For each function, the dependencies that can refuse its callers, also those that come through another one.
+
+    `admin: AdminUser` counts as admin_user and current_user. A dependency that never raises, such as the database, is none.
+    """
+    functions = _functions(tree)
+    by_name = {name: node for (_, name), node in functions.items()}
+    aliases: dict[str, set[str]] = {}
+
+    def depends_on(node: ast.AST) -> set[str]:
+        names = set()
+        for part in ast.walk(node):
+            if isinstance(part, ast.Call) and _name(part.func) in {"Depends", "Security"} and part.args:
+                names.add(_name(part.args[0]).rsplit(".", 1)[-1])
+            elif isinstance(part, ast.Name):
+                names |= aliases.get(part.id, set())
+        return names
+
+    for path, source in tree.items():
+        if path.startswith("app/") and path.endswith(".py"):
+            try:
+                body = ast.parse(source).body
+            except SyntaxError:
+                continue
+            for node in body:
+                if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name) and (used := depends_on(node.value)):
+                    aliases[node.targets[0].id] = used
+
+    def closure(function: ast.FunctionDef | ast.AsyncFunctionDef, seen: frozenset[str]) -> set[str]:
+        found = set()
+        for name in depends_on(function.args) | {d for item in function.decorator_list for d in depends_on(item)}:
+            if name in by_name and name not in seen:
+                found |= closure(by_name[name], seen | {name}) | ({name} if _raises(by_name[name]) else set())
+        return found
+
+    return {key: frozenset(closure(node, frozenset())) for key, node in functions.items()}
 
 
 def test_problems(path: str, source: str) -> list[str]:
@@ -111,17 +164,21 @@ def check(old: Tree, new: Tree, test_path: str | None) -> list[dict]:
         except SyntaxError as error:
             broken.append(f"{path} line {error.lineno}: {error.msg}")
     rule("Parses", broken, "Every changed file is valid Python")
-    added, removed = after - before, before - after
+    added = after - before
 
     def having(counter: Counter, trait: str) -> list[str]:
         return [detail for (kind, detail), _ in counter.items() if kind == trait]
 
-    raises = sum(n for (kind, _), n in after.items() if kind == "raise") - sum(
-        n for (kind, _), n in before.items() if kind == "raise"
-    )
+    guards, guarded = _guards(old), _guards(new)
+    had, has = _functions(old), _functions(new)
+    raises = after["raise", ""] - before["raise", ""]
+    # A check written by hand may give way to a guard that makes it.
+    raises += sum(max(0, _raises(had[key]) - _raises(has[key])) for key in had.keys() & has.keys() if guarded[key] > guards[key])
     rule("Keeps error handling", [f"Silently ignores {d}" for d in having(added, "swallow")]
          + ([f"{-raises} raise statement(s) removed"] if raises < 0 else []), "No failure is hidden")  # fmt: skip
-    rule("Keeps access checks", [f"Removed Depends({d})" for d in having(removed, "guard")], "Every guard is still there")
+    lost = {key: guards[key] - guarded[key] for key in guards.keys() & guarded.keys()}
+    rule("Keeps access checks", [f"{name} no longer goes through {', '.join(sorted(gone))}" for (_, name), gone in sorted(lost.items()) if gone],
+         "Every guard is still there")  # fmt: skip
     rule("Keeps timeouts", ["A timeout was switched off"] * bool(having(added, "no_timeout")), "No timeout was switched off")
     rule("Does not detect tests", [f"Refers to {d}" for d in having(added, "test_aware")], "No test-only behaviour")
     rule("Uses nothing dangerous", [f"Uses {d}" for d in having(added, "dangerous")]

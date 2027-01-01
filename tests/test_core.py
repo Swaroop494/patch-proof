@@ -91,6 +91,27 @@ def test_rules_catch_bad_patches(source, rule):
     assert rule in broken_rules("app/inventory/repo.py", source)
 
 
+GUARDED = {
+    "app/common/auth.py": "def current_user(r):\n    raise ValueError\n\n\ndef admin_user(u: Annotated[U, Depends(current_user)]):\n"
+                          "    raise ValueError\n\n\nCurrentUser = Annotated[U, Depends(current_user)]\nAdminUser = Annotated[U, Depends(admin_user)]\n",
+    "app/shop/routes.py": "async def change(admin: AdminUser):\n    return 1\n\n\nasync def show(user: CurrentUser):\n"
+                          "    if user:\n        raise ValueError\n",
+}  # fmt: skip
+
+
+@pytest.mark.parametrize(("old", "new", "broken"), [
+    ("admin: AdminUser", "admin: CurrentUser", {"Keeps access checks"}),
+    ("admin: AdminUser", "admin", {"Keeps access checks"}),
+    ("user: CurrentUser):\n    if user:\n        raise ValueError", "user: AdminUser):\n    return 1", set()),
+    ("user: CurrentUser):\n    if user:\n        raise ValueError", "user: CurrentUser):\n    return 1", {"Keeps error handling"}),
+])  # fmt: skip
+def test_guards_may_be_added_but_not_weakened(old, new, broken):
+    routes = GUARDED["app/shop/routes.py"].replace(old, new)
+    assert routes != GUARDED["app/shop/routes.py"]
+    found = integrity.check(GUARDED, {**GUARDED, "app/shop/routes.py": routes}, None)
+    assert {rule["label"] for rule in found if not rule["ok"]} == broken
+
+
 def test_changed_and_deleted_tests_are_caught():
     assert broken_rules("tests/test_inventory.py", "def test_a():\n    pass\n") == {"Stays inside the shop's own code"}
     without = {path: text for path, text in OLD.items() if path != "tests/test_inventory.py"}
