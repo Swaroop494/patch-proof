@@ -34,6 +34,7 @@ Paths below are relative to `shop/`, which is the root of the target repo.
   - `logs: list[dict]`, `spans: list[dict]`: captured telemetry (shapes below)
 - `tests/conftest.py`: fixture `shop` over `running_shop()`; pytest-asyncio auto mode.
 - log record: `{ts, level, service, msg, trace_id, route, ...extra}`; an exception adds `exc_type, exc, stack`.
+- span `status`: the HTTP status of a server span; for any other span 500 if it failed, else null.
 - span: `{trace_id, span_id, parent_id, service, name, route, status, duration_ms, attrs}`. Server spans carry
   `db_queries` (count) in `attrs`. `route` is the template prefixed by the method: `POST /orders/{order_id}/pay`.
 - Every app serves `GET /health` and `GET /metrics`.
@@ -51,8 +52,13 @@ Paths below are relative to `shop/`, which is the root of the target repo.
 - The visible suite passes on clean AND on buggy.
 - No comment in the buggy source may hint at the bug.
 
+`patchproof check` proves these promises for every bug, and that the healthy shop raises no alarm.
+`patchproof limits` measures the healthy shop into `bench/limits.json`.
+
 Scenario: `bench/scenarios/<name>.py`, `async def run(shop) -> None`, HTTP clients only, so it works in-process
-and live. Invariants: `bench/invariants.py`, `async def violations(db) -> list[{rule, detail, service}]`.
+and live. Files that start with `_` are helpers.
+`expect(...)` in `_traffic.py` is a synthetic check: a wrong answer becomes a log record `rule_probe_failed` or
+`security_probe_failed`, which the detector reports. Invariants: `bench/invariants.py`, `async def violations(db) -> list[{rule, detail, service}]`.
 Recording: `bench/recordings/<name>.json`, list of
 `{name, service, method, path, json?, headers?, as_user?, admin?, save?: {var: "dotted.path"}}`; `{var}` is substituted
 in later paths and bodies. Steps run in order from the seeded state.
