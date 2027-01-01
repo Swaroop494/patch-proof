@@ -6,7 +6,9 @@ Usage: probes.py request.json answer.json, with the source tree as the working d
 import asyncio
 import gc
 import importlib
+import itertools
 import json
+import random
 import re
 import sys
 import time
@@ -14,6 +16,7 @@ import tracemalloc
 from collections import defaultdict
 from pathlib import Path
 
+import httpx
 from app.testing import running_shop
 from invariants import violations
 
@@ -35,6 +38,25 @@ def _app_memory() -> tuple[float, list[dict]]:
     lines = [{"file": "app/" + s.traceback[0].filename.rsplit("/app/", 1)[1], "line": s.traceback[0].lineno, "kb": s.size / 1024}
              for s in stats]  # fmt: skip
     return sum(line["kb"] for line in lines), lines
+
+
+class _Balanced(httpx.AsyncBaseTransport):
+    """Takes turns between the instances of a service, as a load balancer does."""
+
+    def __init__(self, instances: list) -> None:
+        self.app, self._turns = instances[0].app, itertools.cycle(instances)
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        return await next(self._turns).handle_async_request(request)
+
+
+async def _balance(shop) -> None:
+    """Two instances of every service that changes data: what one keeps in its memory, the other does not see."""
+    for name in ("orders", "inventory", "payments"):
+        first, known = shop.network.apps[name], set(shop.network.apps)
+        await shop.replica(name)
+        (alias,) = set(shop.network.apps) - known
+        shop.network.apps[name] = _Balanced([first, shop.network.apps[alias]])
 
 
 async def _sampled(shop, work) -> list[dict]:
@@ -71,6 +93,7 @@ async def observe(request: dict) -> dict:
     """Traffic once for the telemetry and the business rules, then twice more to see what memory it leaves behind."""
     scenario = importlib.import_module(f"scenarios.{request['scenario']}")
     async with running_shop() as shop:
+        await _balance(shop)
         series = await _sampled(shop, scenario.run(shop))
         broken = await violations(shop.db)
         logs, spans = shop.logs[:MAX_RECORDS], shop.spans[:MAX_RECORDS]
@@ -142,11 +165,11 @@ async def replay(request: dict) -> dict:
     return {"responses": responses}
 
 
-async def load(_request: dict) -> dict:
-    """Every scenario once on a warm shop: latency, queries and memory for each route."""
+async def load(request: dict) -> dict:
+    """Every scenario once on a warm shop: latency and queries for each route."""
     by_route = defaultdict(list)
     async with running_shop() as shop:
-        for name in _request["scenarios"]:
+        for name in request["scenarios"]:
             scenario = importlib.import_module(f"scenarios.{name}")
             await shop.reset()
             shop.spans.clear()
@@ -162,7 +185,120 @@ async def load(_request: dict) -> dict:
     return {"routes": routes}
 
 
-PROBES = {"observe": observe, "replay": replay, "load": load}
+# Random operations
+
+USERS, PRODUCTS = (1, 2, 3), (1, 2, 8, 13, 22)  # the last three are scarce
+COUPONS = (None, None, "WELCOME10", "LAUNCH20", "FIVEOFF", "STUDIO50")
+
+
+def _write(rng: random.Random, shop, orders: list[tuple[int, int]]):
+    """One random change, as `(what it does, how to do it)`."""
+    user, product, quantity = rng.choice(USERS), rng.choice(PRODUCTS), rng.choice((1, 1, 2, 3, 20))
+    mine, admin = shop.auth(user), shop.auth(999, admin=True)
+    kind = rng.choice(("add", "add", "checkout", "checkout", "pay", "pay", "pay", "cancel", "refund", "ship", "reprice", "webhooks"))
+    if kind in ("pay", "cancel", "refund", "ship") and not orders:
+        kind = "add"
+    if kind == "add":
+        body = {"product_id": product, "quantity": quantity}
+        return f"user {user} adds {quantity} of product {product}", lambda: shop.orders.post("/cart/items", json=body, headers=mine)
+    if kind == "checkout":
+        key, coupon = f"key-{rng.randrange(6)}", rng.choice(COUPONS)
+
+        async def checkout() -> None:
+            answer = await shop.orders.post("/checkout", json={"coupon": coupon}, headers={**mine, "Idempotency-Key": key})
+            if answer.status_code == 201:
+                orders.append((user, answer.json()["id"]))
+
+        return f"user {user} checks out as {key} with {coupon or 'no coupon'}", checkout
+    if kind == "reprice":
+        cents = rng.randrange(100, 5000)
+        return f"product {product} now costs {cents}", lambda: shop.catalog.patch(
+            f"/products/{product}", json={"price_cents": cents}, headers=admin)  # fmt: skip
+    if kind == "webhooks":
+        how = {"newest_first": rng.random() < 0.5, "repeat": rng.choice((1, 2))}
+        return "the provider delivers its events", lambda: shop.provider.post("/webhooks/deliver", json=how)
+    owner, order = rng.choice(orders)
+    theirs = shop.auth(owner)
+    if kind == "pay":
+        card = rng.choice(("tok_visa", "tok_visa", "tok_visa", "tok_declined"))
+        return f"user {owner} pays order {order} with {card}", lambda: shop.orders.post(
+            f"/orders/{order}/pay", json={"card_token": card}, headers=theirs)  # fmt: skip
+    if kind == "refund":
+        cents, key = rng.choice((200, 400, 800)), f"ticket-{rng.randrange(4)}"
+        return f"{cents} cents of order {order} are refunded as {key}", lambda: shop.payments.post(
+            "/refunds", json={"order_id": order, "amount_cents": cents}, headers={**admin, "Idempotency-Key": key})  # fmt: skip
+    who = admin if kind == "ship" else theirs
+    return f"order {order}: {kind}", lambda: shop.orders.post(f"/orders/{order}/{kind}", headers=who)
+
+
+def _frames(stack: str) -> list[str]:
+    """The shop's own lines of a traceback, the innermost first."""
+    return [f"{path}:{line}" for path, line in re.findall(r'/(app/[^"]+)", line (\d+)', stack)][::-1][:4]
+
+
+async def _stale_answers(shop) -> list[dict]:
+    """What the API shows, compared with what is stored: a cache that missed a change shows up here."""
+    wrong = []
+
+    def differ(rule: str, service: str, detail: str) -> None:
+        wrong.append({"rule": rule, "service": service, "detail": detail})
+
+    for user in USERS:
+        stored = {r["id"]: (r["status"], r["total_cents"], r["lines"]) for r in await shop.db.fetch(
+            "SELECT id, status, total_cents, (SELECT count(*) FROM order_lines WHERE order_id = o.id) AS lines FROM orders o WHERE user_id = $1",
+            user)}  # fmt: skip
+        answer = (await shop.orders.get("/orders", params={"limit": 100}, headers=shop.auth(user))).json()
+        shown = {o["id"]: (o["status"], o["total_cents"], len(o["lines"])) for o in answer["items"]}
+        if shown != stored:
+            differ("The order list shows what is stored", "orders", f"user {user}: shown {shown}, stored {stored}")
+        bought = [cents for status, cents, _ in stored.values() if status in ("paid", "shipped", "delivered")]
+        summary = (await shop.orders.get("/account/summary", headers=shop.auth(user))).json()
+        if (summary["orders"], summary["spent_cents"]) != (len(bought), sum(bought)):
+            differ("The account summary shows what is stored", "orders", f"user {user}: shown {summary}, stored {len(bought)}, {sum(bought)}")
+    for product in PRODUCTS:
+        stored = await shop.db.fetchval("SELECT price_cents FROM products WHERE id = $1", product)
+        shown = (await shop.catalog.get(f"/products/{product}")).json()["price_cents"]
+        if shown != stored:
+            differ("The product page shows what is stored", "catalog", f"product {product}: shown {shown}, stored {stored}")
+    return wrong
+
+
+async def fuzz(request: dict) -> dict:
+    """Random customers and staff, in bursts that overlap, against two instances of each service. Same seeds every time."""
+    found: dict[str, dict] = {}
+    sequences = request.get("sequences", 10)
+    async with running_shop() as shop:
+        await _balance(shop)
+        for seed in range(sequences):
+            rng, orders, steps = random.Random(seed), [], []  # noqa: S311
+            await shop.reset()
+            for _ in range(14):
+                if rng.random() < 0.25:
+                    mode = {"mode": rng.choice(("error", "lost")), "times": 1, "hang_s": 0.4}
+                    await shop.provider.post("/control", json=mode)
+                    steps.append(f"the provider fails once ({mode['mode']})")
+                burst = [_write(rng, shop, orders) for _ in range(rng.randint(1, 5))]
+                steps.append(" and at the same time ".join(what for what, _ in burst))
+                await asyncio.gather(*(do() for _, do in burst))
+                # Reads fill the caches between the changes, never during one: a short overlap is allowed to be stale.
+                if rng.random() < 0.5:
+                    await _stale_answers(shop)
+            # Let everything that was interrupted finish before judging.
+            await shop.provider.post("/control", json={"mode": "ok"})
+            for row in await shop.db.fetch("SELECT id, user_id FROM orders WHERE status = 'cancelling'"):
+                await shop.orders.post(f"/orders/{row['id']}/cancel", headers=shop.auth(row["user_id"]))
+            for _ in range(2):
+                await shop.provider.post("/webhooks/deliver", json={})
+            wrong = await violations(shop.db) + await _stale_answers(shop)
+            wrong += [{"rule": "No request ends in an internal error", "service": r["service"],
+                       "detail": f"{r['route']}: {r['exc_type']}: {r['exc']} at {' < '.join(_frames(r['stack']))}"}
+                      for r in shop.logs if r["msg"] == "unhandled_error"]  # fmt: skip
+            for violation in wrong:
+                found.setdefault(violation["rule"], {**violation, "steps": f"sequence {seed}: " + "; ".join(steps[-6:])})
+    return {"sequences": sequences, "violations": list(found.values())}
+
+
+PROBES = {"observe": observe, "replay": replay, "load": load, "fuzz": fuzz}
 
 
 if __name__ == "__main__":
