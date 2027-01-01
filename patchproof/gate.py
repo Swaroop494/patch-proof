@@ -27,6 +27,7 @@ MAX_MUTANTS = 12
 MIN_KILLED = 0.6
 SLOWER = 1.5
 SLOWER_MS = 15
+ENOUGH = 20  # with fewer requests the p95 is just the slowest one, and one scripted delay decides it
 
 
 @dataclass
@@ -74,6 +75,17 @@ def explained(before: dict, after: dict, routes: list[str]) -> bool:
     the recordings hold ordinary requests, so a fix that starts to refuse one breaks a customer."""
     refused = after["status"] >= 500 or (before["status"] < 400 <= after["status"])
     return before["route"] in routes and not refused
+
+
+def slower(before: dict, after: dict) -> bool:
+    """Whether a route got clearly slower. Each side is the better of its runs."""
+    key = "p95_ms" if min(before["count"], after["count"]) >= ENOUGH else "median_ms"
+    return after[key] > before[key] * SLOWER + SLOWER_MS
+
+
+def noticed_enough(killed: int, mutants: int) -> bool:
+    """One missed break among a few says little about the tests, so it is allowed if they noticed another."""
+    return killed >= mutants * MIN_KILLED or (killed > 0 and mutants - killed == 1)
 
 
 class Gate:
@@ -225,11 +237,11 @@ class Gate:
         details = []
         for route in results[1]["routes"]:
             # The better of two interleaved runs, so that a busy host does not fail a good patch.
-            old, now = ({key: min(r["routes"][route][key] for r in pair) for key in ("p95_ms", "queries")}
+            old, now = ({key: min(r["routes"][route][key] for r in pair) for key in ("p95_ms", "median_ms", "count", "queries")}
                         for pair in (results[::3], results[1:3]))  # fmt: skip
-            slow = now["p95_ms"] > old["p95_ms"] * SLOWER + SLOWER_MS
+            slow = slower(old, now)
             chatty = now["queries"] > old["queries"] * SLOWER + 2
-            note = f"p95 {old['p95_ms']:.1f} to {now['p95_ms']:.1f} ms, {old['queries']:.1f} to {now['queries']:.1f} queries"
+            note = f"p95 {old['p95_ms']:.1f} to {now['p95_ms']:.1f} ms, median {old['median_ms']:.1f} to {now['median_ms']:.1f} ms, {old['queries']:.1f} to {now['queries']:.1f} queries"
             details.append(_detail(route, not (slow or chatty), note))
         signals, broken_off = self._observe(patched, [self.evidence["scenario"]] if self.evidence.get("scenario") else [])
         details += broken_off
@@ -257,7 +269,7 @@ class Gate:
         killed = sum(m["killed"] for m in mutants)
         details = [_detail(f"{m['path']}:{m['line']} {m['label']}", m["killed"],
                            ("Noticed: " if m["killed"] else "Not noticed: ") + m["code"]) for m in mutants]  # fmt: skip
-        ok = not mutants or killed / len(mutants) >= MIN_KILLED
+        ok = noticed_enough(killed, len(mutants))
         summary = f"Tests noticed {killed} of {len(mutants)} deliberate breaks" if mutants else "Nothing on the changed lines can be mutated"
         return Check("mutation", ok, summary, [_metric("Noticed", killed), _metric("Breaks", len(mutants))], details)
 

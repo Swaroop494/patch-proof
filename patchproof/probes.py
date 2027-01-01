@@ -180,8 +180,8 @@ async def load(request: dict) -> dict:
     routes = {}
     for route, seen in sorted(by_route.items()):
         times = sorted(ms for ms, _ in seen)
-        routes[route] = {"p95_ms": times[min(len(times) - 1, int(len(times) * 0.95))], "count": len(seen),
-                         "queries": sum(n for _, n in seen) / len(seen)}  # fmt: skip
+        routes[route] = {"p95_ms": times[min(len(times) - 1, int(len(times) * 0.95))], "median_ms": times[len(times) // 2],
+                         "count": len(seen), "queries": sum(n for _, n in seen) / len(seen)}  # fmt: skip
     return {"routes": routes}
 
 
