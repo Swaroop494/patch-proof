@@ -27,11 +27,12 @@ REQUIRED = {
 }
 MAX_MUTANTS = 12
 MIN_KILLED = 0.6
+MUTANT_SEEDS = 4  # random sequences for each break that the tests miss
 SLOWER = 1.5
 SLOWER_MS = 15
+SEEDS, FRESH_SEEDS = range(10), 4  # the same for every patch, so results compare; and new ones, so nothing fits them
 ENOUGH = 20  # with fewer requests the p95 is just the slowest one, and one scripted delay decides it
 
-SEEDS, FRESH_SEEDS = range(10), 4  # the same for every patch, so results compare; and new ones, so nothing fits them
 
 @dataclass
 class Check:
@@ -73,14 +74,14 @@ def _metric(label: str, value: float | int | str, unit: str = "") -> dict:
     return {"label": label, "value": value, "unit": unit}
 
 
-def explained(before: dict, after: dict, routes: list[str]) -> bool:
-    """Whether the incident excuses a changed answer. Only where it was seen, and never if an answer became a refusal:
 def fuzz_job(root: str) -> dict:
     """Random operations. A violation names its seed, and the same seed makes the same sequence again."""
     fresh = random.sample(range(1_000, 1_000_000), FRESH_SEEDS)  # noqa: S311  no secret
     return {"kind": "probe", "probe": "fuzz", "root": root, "seeds": [*SEEDS, *fresh]}
 
 
+def explained(before: dict, after: dict, routes: list[str]) -> bool:
+    """Whether the incident excuses a changed answer. Only where it was seen, and never if an answer became a refusal:
     the recordings hold ordinary requests, so a fix that starts to refuse one breaks a customer."""
     refused = after["status"] >= 500 or (before["status"] < 400 <= after["status"])
     return (before["route"] in routes and not refused) or (before["status"] >= 500 and after["status"] < 400)
@@ -115,7 +116,6 @@ def slower(before: dict, after: dict) -> bool:
     return after[key] > before[key] * SLOWER + SLOWER_MS
 
 
-def noticed_enough(killed: int, mutants: int) -> bool:
 def by_route(load: dict, scenarios: set[str]) -> dict[str, dict]:
     """Latency and queries of each route in one load run."""
     seen = defaultdict(list)
@@ -126,6 +126,7 @@ def by_route(load: dict, scenarios: set[str]) -> dict[str, dict]:
                     "count": len(of), "queries": sum(n for _, n in of) / len(of)} for route, of in sorted(seen.items())}  # fmt: skip
 
 
+def noticed_enough(killed: int, mutants: int) -> bool:
     """One missed break among a few says little about the tests, so it is allowed if they noticed another."""
     return killed >= mutants * MIN_KILLED or (killed > 0 and mutants - killed == 1)
 
@@ -320,13 +321,13 @@ class Gate:
         services = {path.split("/")[1] for path in lines}
         near = [p for p in patched if p.startswith("tests/test_") and any(name.rstrip("s") in p for name in services)]
         job = {"kind": "mutation", "root": "new", "targets": [*test, *near], "lines": lines, "reverts": reverts[:6],
-               "limit": MAX_MUTANTS}  # fmt: skip
-        mutants = run({"new": new}, [job], timeout=600)[0]["mutants"]
+               "limit": MAX_MUTANTS, "seeds": list(SEEDS[:MUTANT_SEEDS])}  # fmt: skip
+        mutants = run({"new": new, "bench": bench_tree()}, [job], timeout=600)[0]["mutants"]
         killed = sum(m["killed"] for m in mutants)
         details = [_detail(f"{m['path']}:{m['line']} {m['label']}", m["killed"],
-                           ("Noticed: " if m["killed"] else "Not noticed: ") + m["code"]) for m in mutants]  # fmt: skip
+                           (f"Noticed by the {m['by']}: " if m["killed"] else "Not noticed: ") + m["code"]) for m in mutants]  # fmt: skip
         ok = noticed_enough(killed, len(mutants))
-        summary = f"Tests noticed {killed} of {len(mutants)} deliberate breaks" if mutants else "Nothing on the changed lines can be mutated"
+        summary = f"Tests and traffic noticed {killed} of {len(mutants)} deliberate breaks" if mutants else "Nothing on the changed lines can be mutated"
         return Check("mutation", ok, summary, [_metric("Noticed", killed), _metric("Breaks", len(mutants))], details)
 
 
