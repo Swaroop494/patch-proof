@@ -26,8 +26,8 @@ def check_bug(bug_id: str) -> list[str]:
     bug, problems = benchfiles.bug(bug_id), []
     tests = {REPRO: benchfiles.repro_test(bug_id), HIDDEN: benchfiles.hidden_test(bug_id)}
     trees = {"clean": benchfiles.clean_tree(), "buggy": benchfiles.buggy_tree(bug_id), "decoy": benchfiles.decoy_tree(bug_id)}
-    wanted = [  # tree, targets, whether they should pass, what it means if they do not
     suite = [path for path in trees["clean"] if path.startswith("tests/test_")]
+    wanted = [  # tree, targets, whether they should pass, what it means if they do not
         ("clean", [REPRO], True, "the reproducing test fails on correct code"),
         ("clean", [HIDDEN], True, "the hidden test fails on correct code"),
         ("buggy", suite, True, "the existing suite notices the bug"),
