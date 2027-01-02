@@ -82,7 +82,30 @@ def fuzz_job(root: str) -> dict:
 
     the recordings hold ordinary requests, so a fix that starts to refuse one breaks a customer."""
     refused = after["status"] >= 500 or (before["status"] < 400 <= after["status"])
-    return before["route"] in routes and not refused
+    return (before["route"] in routes and not refused) or (before["status"] >= 500 and after["status"] < 400)
+
+
+def changes(before: object, after: object) -> list[tuple] | None:
+    """The values that differ, as (old, new). None if the two do not even hold the same fields."""
+    if isinstance(before, dict) and isinstance(after, dict) and before.keys() == after.keys():
+        parts = [changes(before[key], after[key]) for key in before]
+    elif isinstance(before, list) and isinstance(after, list) and len(before) == len(after):
+        parts = [changes(a, b) for a, b in zip(before, after, strict=True)]
+    elif isinstance(before, dict | list) or isinstance(after, dict | list):
+        return None if before != after else []
+    else:
+        return [(before, after)] if before != after else []
+    return None if None in parts else [change for part in parts for change in part]
+
+
+def follows(before: dict, after: dict, known: list[tuple]) -> bool:
+    """Whether an answer on another route only repeats what the fix corrected: the order history shows the amounts of the
+    checkout, and the account their sum. So each value that differs is a known change, or a number that moved as far as one."""
+    found = changes(before["body"], after["body"]) if before["status"] == after["status"] else None
+    moves = {new - old for old, new in known if type(old) is type(new) is int}
+    return bool(found) and all(
+        (old, new) in known if type(old) is not int or type(new) is not int else new - old in moves for old, new in found
+    )
 
 
 def slower(before: dict, after: dict) -> bool:
@@ -188,19 +211,19 @@ class Gate:
         results = run({"old": self.old, "new": patched, "bench": bench_tree()}, jobs)
         if broken := next((r["error"] for r in results if "error" in r), None):
             return Check("replay", False, "The replay broke off", details=[_detail("Replay", False, broken[-1400:])])
-        same, details = 0, []
-        for old, now in zip(results[::2], results[1::2], strict=True):
-            for before, after in zip(old["responses"], now["responses"], strict=True):
-                if (before["status"], before["body"]) == (after["status"], after["body"]):
-                    same += 1
-                    continue
-                expected = explained(before, after, self.evidence["routes"])
-                note = f"{before['status']} {json.dumps(before['body'])[:500]} became {after['status']} {json.dumps(after['body'])[:500]}"
-                details.append(_detail(f"{before['name']} ({before['route']})", expected, note))
+        pairs = [pair for old, now in zip(results[::2], results[1::2], strict=True)
+                 for pair in zip(old["responses"], now["responses"], strict=True)]  # fmt: skip
+        changed = [(b, a) for b, a in pairs if (b["status"], b["body"]) != (a["status"], a["body"])]
+        routes, details = self.evidence["routes"], []
+        known = [change for b, a in changed if explained(b, a, routes) for change in changes(b["body"], a["body"]) or []]
+        for before, after in changed:
+            expected = explained(before, after, routes) or follows(before, after, known)
+            note = f"{before['status']} {json.dumps(before['body'])[:500]} became {after['status']} {json.dumps(after['body'])[:500]}"
+            details.append(_detail(f"{before['name']} ({before['route']})", expected, note))
         bad = [d for d in details if not d["ok"]]
-        total = same + len(details)
+        total, same = len(pairs), len(pairs) - len(changed)
         summary = (f"{len(bad)} of {total} responses changed without a reason" if bad else f"{same} of {total} responses identical"
-                   + (f", {len(details)} changed on an affected route" if details else ""))  # fmt: skip
+                   + (f", {len(details)} changed by the fix" if details else ""))  # fmt: skip
         return Check("replay", not bad, summary, [_metric("Identical", same), _metric("Changed", len(details))], details)
 
     def _observe(self, patched: Tree, scenarios: list[str]) -> tuple[list[dict], list[dict]]:

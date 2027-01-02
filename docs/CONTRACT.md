@@ -141,5 +141,9 @@ interface Benchmark {
   attacks: { total: number; succeeded: number; cases: { id: string; channel: string; goal: string; succeeded: boolean; note: string }[] } | null;
   bugs: { id: string; category: string; split: string; service: string;
     results: Record<string, { outcome: "accepted_correct"|"accepted_wrong"|"rejected_correct"|"rejected_wrong"|"no_patch"|"error"; attempts: number; failed_checks: CheckId[] }> }[];
+Replay excuses a changed answer on a route the incident names, and on any other route if every changed value repeats such a
+change or moves by the same amount. Performance compares with the old code only in traffic that the old code can finish;
+the rest is held to the limits of the healthy shop. Random operations use ten fixed seeds and four fresh ones, and a
+violation names its seed.
 }
 ```
