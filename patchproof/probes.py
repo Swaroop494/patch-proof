@@ -13,7 +13,6 @@ import re
 import sys
 import time
 import tracemalloc
-from collections import defaultdict
 from pathlib import Path
 
 import httpx
@@ -22,6 +21,7 @@ from invariants import violations
 
 BENCH = Path(__file__).resolve().parent
 MAX_RECORDS = 4000
+SCENARIO_S = 15  # a healthy one needs a few seconds
 _VOLATILE = re.compile(
     r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"  # uuid
     r"|\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:?\d\d)?"  # time
@@ -166,23 +166,26 @@ async def replay(request: dict) -> dict:
 
 
 async def load(request: dict) -> dict:
-    """Every scenario once on a warm shop: latency and queries for each route."""
-    by_route = defaultdict(list)
-    async with running_shop() as shop:
-        for name in request["scenarios"]:
-            scenario = importlib.import_module(f"scenarios.{name}")
-            await shop.reset()
-            shop.spans.clear()
-            await scenario.run(shop)
-            for span in shop.spans:
-                if span.get("route") and "db_queries" in span["attrs"]:
-                    by_route[span["route"]].append((span["duration_ms"], span["attrs"]["db_queries"]))
-    routes = {}
-    for route, seen in sorted(by_route.items()):
-        times = sorted(ms for ms, _ in seen)
-        routes[route] = {"p95_ms": times[min(len(times) - 1, int(len(times) * 0.95))], "median_ms": times[len(times) // 2],
-                         "count": len(seen), "queries": sum(n for _, n in seen) / len(seen)}  # fmt: skip
-    return {"routes": routes}
+    """Every scenario once on a warm shop: route, latency and queries of each answered request, and how many crashed.
+
+    A scenario that breaks off is named, and the next one gets a new shop: what broke must not slow it down.
+    """
+    samples, failed, broken, waiting = {}, {}, {}, list(request["scenarios"])
+    while waiting:
+        async with running_shop() as shop:
+            while waiting:
+                name = waiting.pop(0)
+                await shop.reset()
+                try:
+                    async with asyncio.timeout(SCENARIO_S):
+                        await importlib.import_module(f"scenarios.{name}").run(shop)
+                except Exception as error:
+                    broken[name] = f"{type(error).__name__}: {error}"
+                    break
+                requests = [s for s in shop.spans if s.get("route") and "db_queries" in s["attrs"]]
+                samples[name] = [[s["route"], s["duration_ms"], s["attrs"]["db_queries"]] for s in requests if s["status"] < 500]
+                failed[name] = len(requests) - len(samples[name])
+    return {"samples": samples, "failed": failed, "broken": broken}
 
 
 # Random operations

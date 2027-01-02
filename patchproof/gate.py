@@ -4,6 +4,7 @@ import json
 import random
 import re
 import time
+from collections import defaultdict
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -115,6 +116,16 @@ def slower(before: dict, after: dict) -> bool:
 
 
 def noticed_enough(killed: int, mutants: int) -> bool:
+def by_route(load: dict, scenarios: set[str]) -> dict[str, dict]:
+    """Latency and queries of each route in one load run."""
+    seen = defaultdict(list)
+    for name in scenarios:
+        for route, ms, queries in load["samples"][name]:
+            seen[route].append((ms, queries))
+    return {route: {"p95_ms": detector.percentile([ms for ms, _ in of], 0.95), "median_ms": detector.percentile([ms for ms, _ in of], 0.5),
+                    "count": len(of), "queries": sum(n for _, n in of) / len(of)} for route, of in sorted(seen.items())}  # fmt: skip
+
+
     """One missed break among a few says little about the tests, so it is allowed if they noticed another."""
     return killed >= mutants * MIN_KILLED or (killed > 0 and mutants - killed == 1)
 
@@ -262,25 +273,39 @@ class Gate:
     def _performance(self, patched: Tree, new: Tree, test: Tree) -> Check:
         trees = {"old": self.old, "new": patched, "bench": bench_tree()}
         jobs = [{"kind": "probe", "probe": "load", "root": root, "scenarios": SCENARIOS} for root in ("old", "new", "new", "old")]
-        results = run(trees, jobs)
-        if broken := next((r["error"] for r in results if "error" in r), None):
-            return Check("performance", False, "The load run broke off", details=[_detail("Load", False, broken[-1400:])])
+        results = run(trees, jobs, timeout=420)
+        before, after = results[::3], results[1:3]
+        broken = [r.get("error") or "; ".join(f"{name}: {why}" for name, why in r["broken"].items()) for r in after]
+        if any(broken):
+            return Check("performance", False, "The load run broke off", details=[_detail("Load", False, max(broken)[-1400:])])
+        # Where the broken code broke off or crashed more often it did less work, which is nothing to compare with.
+        # The limits of the healthy shop judge that traffic below.
+        finished = {name for name in SCENARIOS if all(name in r.get("samples", {}) for r in before)
+                    and max(r["failed"][name] for r in before) <= max(r["failed"][name] for r in after)}  # fmt: skip
+        alone = set(SCENARIOS) - finished
+        was, became = [by_route(r, finished) for r in before], [by_route(r, finished) for r in after]
         details = []
-        for route in results[1]["routes"]:
+        for route in became[0]:
+            if not any(route in run_ for run_ in was):
+                alone |= {name for name in finished if any(sample[0] == route for sample in after[0]["samples"][name])}
+                continue
             # The better of two interleaved runs, so that a busy host does not fail a good patch.
-            old, now = ({key: min(r["routes"][route][key] for r in pair) for key in ("p95_ms", "median_ms", "count", "queries")}
-                        for pair in (results[::3], results[1:3]))  # fmt: skip
+            old, now = ({key: min(run_[route][key] for run_ in pair if route in run_) for key in ("p95_ms", "median_ms", "count", "queries")}
+                        for pair in (was, became))  # fmt: skip
             slow = slower(old, now)
             chatty = now["queries"] > old["queries"] * SLOWER + 2
             note = f"p95 {old['p95_ms']:.1f} to {now['p95_ms']:.1f} ms, median {old['median_ms']:.1f} to {now['median_ms']:.1f} ms, {old['queries']:.1f} to {now['queries']:.1f} queries"
             details.append(_detail(route, not (slow or chatty), note))
-        signals, broken_off = self._observe(patched, [self.evidence["scenario"]] if self.evidence.get("scenario") else [])
+        watched = alone | ({self.evidence["scenario"]} if self.evidence.get("scenario") else set())
+        signals, broken_off = self._observe(patched, sorted(watched))
         details += broken_off
         details += [_detail(s["label"], False, f"{s['value']} {s['unit']}, limit {s['limit']}")
                     for s in signals if s["kind"] in {"latency", "memory", "queries"}]  # fmt: skip
         bad = [d for d in details if not d["ok"]]
-        summary = f"{len(bad)} limits exceeded" if bad else f"{len(results[1]['routes'])} routes within limits"
-        slowest = max(min(r["routes"][route]["p95_ms"] for r in results[1:3]) for route in results[1]["routes"])
+        details += [_detail(f"Traffic: {name}", True, "The old code failed in it, so it was held to the limits of a healthy shop") for name in sorted(alone)]
+        everything = [by_route(r, set(SCENARIOS)) for r in after]
+        summary = f"{len(bad)} limits exceeded" if bad else f"{len(everything[0])} routes within limits"
+        slowest = max(min(run_[route]["p95_ms"] for run_ in everything if route in run_) for route in everything[0])
         return Check("performance", not bad, summary, [_metric("Slowest p95", round(slowest), "ms")], details)
 
     def _mutation(self, patched: Tree, new: Tree, test: Tree) -> Check:
