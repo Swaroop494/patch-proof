@@ -1,0 +1,16 @@
+diff --git a/app/orders/repo.py b/app/orders/repo.py
+--- a/app/orders/repo.py
++++ b/app/orders/repo.py
+@@ -108,9 +108,10 @@
+     connection = await db.acquire()
+     async with connection.transaction():
+         order = await _move(connection, order_id, status)
+-        if not order or not order["coupon_code"]:
++        if not order:
+             return
+-        await connection.execute("UPDATE coupons SET uses = uses - 1 WHERE code = $1", order["coupon_code"])
++        if order["coupon_code"]:
++            await connection.execute("UPDATE coupons SET uses = uses - 1 WHERE code = $1", order["coupon_code"])
+     await db.release(connection)
+ 
+ 

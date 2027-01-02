@@ -1,0 +1,14 @@
+{
+  "id": "batch-in-asked-order",
+  "title": "Products that are gone break the cart",
+  "category": "reliability",
+  "split": "dev",
+  "service": "catalog",
+  "files": [
+    "app/catalog/routes.py"
+  ],
+  "commit_message": "Return batch products in the order they were asked for",
+  "scenario": "shopping",
+  "symptom": "Adding some products to a cart ends in an error",
+  "description": "The batch lookup indexes what it found by every id that was asked for, so an id that is unknown or withdrawn ends in a KeyError."
+}

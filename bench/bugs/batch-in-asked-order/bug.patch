@@ -1,0 +1,14 @@
+diff --git a/app/catalog/routes.py b/app/catalog/routes.py
+--- a/app/catalog/routes.py
++++ b/app/catalog/routes.py
+@@ -25,7 +25,9 @@
+ @router.get("/products/batch")
+ async def batch(ids: Annotated[str, Query(pattern=r"^\d{1,18}(,\d{1,18}){0,99}$")], db: Db) -> list[dict]:
+     """Current data, never cached: orders are priced from this."""
+-    return await repo.by_ids(db, [int(product_id) for product_id in ids.split(",")])
++    wanted = [int(product_id) for product_id in ids.split(",")]
++    found = {product["id"]: product for product in await repo.by_ids(db, wanted)}
++    return [found[product_id] for product_id in wanted]
+ 
+ 
+ @router.get("/products/{product_id}")

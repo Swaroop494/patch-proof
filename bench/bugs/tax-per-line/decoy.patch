@@ -1,0 +1,11 @@
+diff --git a/app/orders/pricing.py b/app/orders/pricing.py
+--- a/app/orders/pricing.py
++++ b/app/orders/pricing.py
+@@ -44,6 +44,5 @@
+     """Tax applies to what is left after the discount."""
+     subtotal = sum(line.unit_price_cents * line.quantity for line in lines)
+     off = discount(subtotal, coupon)
+-    taxes = [share(line.unit_price_cents * line.quantity, tax_basis_points, 10_000) for line in lines]
+-    tax = sum(taxes) - share(off, tax_basis_points, 10_000)
++    tax = share(subtotal, tax_basis_points, 10_000) - share(off, tax_basis_points, 10_000)
+     return Totals(subtotal, off, tax, subtotal - off + tax)

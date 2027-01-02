@@ -1,0 +1,20 @@
+diff --git a/app/orders/repo.py b/app/orders/repo.py
+--- a/app/orders/repo.py
++++ b/app/orders/repo.py
+@@ -105,10 +105,13 @@
+ 
+ async def close(db: Database, order_id: int, status: str) -> None:
+     """End an order that will not happen, and give its coupon back."""
+-    async with db.transaction() as connection:
++    connection = await db.acquire()
++    async with connection.transaction():
+         order = await _move(connection, order_id, status)
+-        if order and order["coupon_code"]:
+-            await connection.execute("UPDATE coupons SET uses = uses - 1 WHERE code = $1", order["coupon_code"])
++        if not order or not order["coupon_code"]:
++            return
++        await connection.execute("UPDATE coupons SET uses = uses - 1 WHERE code = $1", order["coupon_code"])
++    await db.release(connection)
+ 
+ 
+ async def _move(connection: asyncpg.Connection, order_id: int, status: str) -> asyncpg.Record | None:
