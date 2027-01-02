@@ -39,6 +39,8 @@ export interface View {
   modelCalls: number;
   pr?: EventData["pr.opened"];
   decision?: EventData["decision"];
+  /** How the approved patch did in the live shop. Missing when no live shop runs. */
+  deployed?: EventData["deployed"];
   /** Why the run stopped without a proven patch: the agent gave up, or the run itself broke. */
   stopped?: { kind: "handover" | "failed"; reason: string };
 }
@@ -118,6 +120,7 @@ export function reduce(events: PPEvent[]): View {
         view.decision = e.data;
         view.status = e.data.decision === "approve" ? "approved" : "rejected";
         break;
+      case "deployed": view.deployed = e.data; break;
       case "handover":
       case "failed":
         view.stopped = { kind: e.type, reason: e.data.reason };

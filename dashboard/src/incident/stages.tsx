@@ -192,13 +192,14 @@ export function Checks({ view, attempt, onAttempt, focus }: { view: View; attemp
 }
 
 export function Review({ view }: { view: View }) {
-  const { pr, decision } = view;
+  const { pr, decision, deployed } = view;
   if (!pr) return <Pending>{view.stopped ? "No pull request was opened." : "A pull request opens once a patch has passed all seven checks."}</Pending>;
   return (
     <>
       {decision && (
         <p className="lead">{decision.decision === "approve" ? "Approved" : "Rejected"} by {decision.by || "an unnamed approver"}{decision.note && <>: “{decision.note}”</>}</p>
       )}
+      {deployed && <p className={deployed.ok ? "" : "error"} role="status"><b>{deployed.ok ? "Live." : "Not fixed live."}</b> {deployed.summary}</p>}
       <article className="pr">
         <h3>{pr.title}</h3>
         <dl className="metrics">
