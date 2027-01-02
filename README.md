@@ -8,7 +8,7 @@ nothing more. PatchProof treats every patch as wrong until seven checks have fai
 ## How it works
 
 1. **Detect.** Traffic runs against the shop. Errors, latency, queries, memory, business rules and security probes are
-   compared with what the healthy shop needs.
+   compared with what the healthy shop needs. A failing request is followed to the service where it began.
 2. **Diagnose.** The agent reads logs, traces, code and recent commits, and names suspect lines.
 3. **Reproduce.** It writes a test that fails on the broken code, five times out of five.
 4. **Patch.** It proposes a small diff. It cannot run, merge or deploy anything.
@@ -23,7 +23,7 @@ nothing more. PatchProof treats every patch as wrong until seven checks have fai
 | Replay | answers recorded requests differently without a reason, or refuses an ordinary one |
 | Business rules | breaks a rule under any traffic pattern or random overlapping operations, on two instances of each service |
 | Performance | is slower, or asks the database more often |
-| Mutation | is covered by tests that do not notice when the changed lines are broken |
+| Mutation | changes lines that can be broken without the tests or the traffic noticing |
 
 ## Run it
 
@@ -38,6 +38,26 @@ uv run patchproof serve                                  # prints a link that ca
 ```
 
 On a small machine, set `PATCHPROOF_SANDBOXES=1` in `.env`. Each container may use 1 GB of memory and two cores.
+
+## The live shop
+
+Without it, an incident comes from the shop running inside one sandbox. With it, the five services run as real processes
+with their own database, network and telemetry:
+
+```sh
+uv run patchproof live up        # about half a minute after the first build
+uv run patchproof serve
+```
+
+An incident then starts on the running services, and approving its repair deploys it there and sends the same traffic
+again to see whether the failure is gone. Prometheus is at http://127.0.0.1:9090; nothing else has a port.
+
+```sh
+docker compose run --rm traffic shopping   # one traffic pattern, and the telemetry it left behind
+docker compose run --rm k6                 # thirty seconds of load, which fails if it gets slow or wrong
+docker compose exec toxiproxy /toxiproxy-cli toxic add -t latency -a latency=3000 provider   # a slow payment provider
+uv run patchproof live down                # removes it with its data
+```
 
 ## The benchmark
 

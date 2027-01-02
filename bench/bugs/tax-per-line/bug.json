@@ -1,0 +1,14 @@
+{
+  "id": "tax-per-line",
+  "title": "Orders with several products are a cent off",
+  "category": "correctness",
+  "split": "dev",
+  "service": "orders",
+  "files": [
+    "app/orders/pricing.py"
+  ],
+  "commit_message": "Work out the tax line by line",
+  "scenario": "shopping",
+  "symptom": "The tax of some orders is a cent too high",
+  "description": "Tax is rounded for every line and then added up, instead of once for the whole order."
+}

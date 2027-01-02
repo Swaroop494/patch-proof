@@ -121,6 +121,10 @@ class Store:
             raise KeyError(incident_id)
         return json.loads(row["summary"])
 
+    def bug_of(self, incident_id: str) -> str:
+        with self._lock:
+            return self._db.execute("SELECT bug_id FROM incidents WHERE id = ?", (incident_id,)).fetchone()["bug_id"]
+
     def summaries(self) -> list[dict]:
         with self._lock:
             rows = self._db.execute("SELECT summary FROM incidents ORDER BY n DESC").fetchall()

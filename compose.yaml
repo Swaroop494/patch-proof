@@ -1,0 +1,108 @@
+# The live shop, started by `patchproof live up`. Demo data and demo secrets, so nothing but Prometheus has a port,
+# and that one listens on this machine only.
+name: patchproof-live
+
+x-shop: &shop
+  image: patchproof-shop:latest
+  build: { context: ., dockerfile: infra/shop.Dockerfile }
+  environment: &settings
+    DATABASE_URL: postgresql://shop:shop@postgres:5432/shop
+    REDIS_URL: redis://redis:6379/0
+    TOKEN_SECRET: live-demo-tokens
+    SERVICE_SECRET: live-demo-services
+    WEBHOOK_SECRET: live-demo-webhooks
+    PROVIDER_URL: http://toxiproxy:8000
+    # As tight as in the tests, so that a fault shows after as little traffic.
+    PROVIDER_TIMEOUT_S: "0.3"
+    DB_POOL_SIZE: "5"
+    DB_ACQUIRE_TIMEOUT_S: "1.5"
+    OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4318
+    OTEL_BSP_SCHEDULE_DELAY: "500"
+    OTEL_BLRP_SCHEDULE_DELAY: "500"
+  volumes: ["./data/live/shop:/srv:ro"]
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  mem_limit: 256m
+
+x-service: &service
+  <<: *shop
+  depends_on:
+    migrate: { condition: service_completed_successfully }
+    collector: { condition: service_started }
+  healthcheck:
+    test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+    interval: 30s
+    start_period: 30s
+    start_interval: 1s
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment: { POSTGRES_USER: shop, POSTGRES_PASSWORD: shop, POSTGRES_DB: shop }
+    tmpfs: ["/var/lib/postgresql/data"] # demo data: a restart begins from the seed
+    mem_limit: 256m
+    healthcheck: { test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "shop"], interval: 30s, start_period: 30s, start_interval: 1s }
+
+  redis:
+    image: redis:8-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    mem_limit: 128m
+
+  migrate:
+    <<: *shop
+    command: ["python", "-m", "app.common.migrate"]
+    depends_on: { postgres: { condition: service_healthy } }
+
+  catalog: { <<: *service, environment: { <<: *settings, SERVICE: catalog } }
+  orders: { <<: *service, environment: { <<: *settings, SERVICE: orders } }
+  inventory: { <<: *service, environment: { <<: *settings, SERVICE: inventory } }
+  payments: { <<: *service, environment: { <<: *settings, SERVICE: payments } }
+  provider: { <<: *service, environment: { <<: *settings, SERVICE: provider } }
+
+  # Between the shop and its payment provider, to spoil that network:
+  # docker compose exec toxiproxy /toxiproxy-cli toxic add -t latency -a latency=3000 provider
+  toxiproxy:
+    image: ghcr.io/shopify/toxiproxy:2.12.0
+    command: ["-host=0.0.0.0", "-config=/toxiproxy.json"]
+    volumes: ["./infra/toxiproxy.json:/toxiproxy.json:ro"]
+    mem_limit: 64m
+
+  collector:
+    image: otel/opentelemetry-collector:0.140.0
+    user: "0" # the volume belongs to root
+    command: ["--config=/collector.yaml"]
+    volumes: ["./infra/collector.yaml:/collector.yaml:ro", "telemetry:/telemetry"]
+    mem_limit: 128m
+
+  prometheus:
+    image: prom/prometheus:v3.8.0
+    command: ["--config.file=/prometheus.yaml", "--storage.tsdb.retention.time=2h"]
+    volumes: ["./infra/prometheus.yaml:/prometheus.yaml:ro"]
+    ports: ["127.0.0.1:9090:9090"]
+    mem_limit: 256m
+
+  # Run on demand. `traffic` makes one of the traffic patterns and reports what it left behind, `k6` makes load.
+  traffic:
+    <<: *shop
+    profiles: [tools]
+    entrypoint: ["python", "/traffic/traffic.py"]
+    user: "0" # the collector keeps its file to itself
+    volumes:
+      - ./data/live/shop:/srv:ro
+      - ./infra/traffic.py:/traffic/traffic.py:ro
+      - ./patchproof/probes.py:/traffic/probes.py:ro
+      - ./bench/invariants.py:/traffic/invariants.py:ro
+      - ./bench/scenarios:/traffic/scenarios:ro
+      - telemetry:/telemetry:ro
+
+  k6:
+    image: grafana/k6:1.4.0
+    profiles: [tools]
+    command: ["run", "/load/shop.js"]
+    environment: { TOKEN_SECRET: live-demo-tokens }
+    volumes: ["./load:/load:ro"]
+    mem_limit: 256m
+
+volumes:
+  telemetry:

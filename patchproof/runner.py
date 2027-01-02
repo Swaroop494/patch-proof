@@ -128,8 +128,17 @@ def _spread(mutants: list[dict], limit: int) -> list[dict]:
     return chosen[:limit]
 
 
+def _meaning(source: str) -> str:
+    """The code without comments, layout and docstrings: two sources with the same meaning behave the same."""
+    tree = ast.parse(source)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef) and ast.get_docstring(node) is not None:
+            node.body = node.body[1:]
+    return ast.dump(tree)
+
+
 def mutation_job(job: dict) -> dict:
-    """Break the changed lines on purpose and see whether the tests notice."""
+    """Break the changed lines on purpose and see whether the tests notice, or else the random operations."""
     root = WORK / job["root"]
     mutants = [
         {"path": r["path"], "line": r["line"], "label": "UndoHunk", "source": r["source"]} for r in job["reverts"]
@@ -144,11 +153,14 @@ def mutation_job(job: dict) -> dict:
         file = root / mutant["path"]
         original = file.read_text()
         try:
-            if file.suffix == ".py":
-                ast.parse(mutant["source"])
+            if file.suffix == ".py" and _meaning(mutant["source"]) == _meaning(original):
+                continue
             file.write_text(mutant["source"])
             run = _pytest(root, job["targets"], job.get("timeout", 60), fail_fast=True)
-            killed = run["exit"] != 0
+            by = "tests" if run["exit"] != 0 else ""
+            if not by:
+                seen = child_job({"kind": "probe", "probe": "fuzz", "root": job["root"], "seeds": job["seeds"]})
+                by = "traffic" if seen.get("error") or seen["violations"] else ""
         except SyntaxError:
             continue
         finally:
@@ -156,7 +168,7 @@ def mutation_job(job: dict) -> dict:
         code = mutant["source"].splitlines()
         shown = code[mutant["line"] - 1].strip() if mutant["line"] <= len(code) else ""
         results.append({"path": mutant["path"], "line": mutant["line"], "label": mutant["label"], "code": shown[:160],
-                        "killed": killed})  # fmt: skip
+                        "killed": bool(by), "by": by})  # fmt: skip
     return {"mutants": results, "generated": len(generated) + len(mutants)}
 
 

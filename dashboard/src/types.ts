@@ -33,6 +33,8 @@ export interface EventData {
   "incident.opened": {
     title: string; summary: string; severity: Severity; service: string; signals: Signal[]; routes: string[];
     logs: LogRecord[]; spans: Span[]; series: Series[];
+    /** Seen on the running services of the live shop. Older recordings do not say. */
+    live?: boolean;
   };
   "stage.started": object;
   "stage.finished": { ok: boolean; summary: string };
@@ -55,6 +57,7 @@ export interface EventData {
   verdict: { attempt: number; passed: boolean; failed: CheckId[] };
   "pr.opened": { branch: string; base: string; commit: string; title: string; body: string; url: string | null };
   decision: { decision: "approve" | "reject"; by: string; note: string };
+  deployed: { ok: boolean; summary: string };
   handover: { reason: string };
   failed: { reason: string };
 }

@@ -39,6 +39,15 @@ class _Network(httpx.AsyncBaseTransport):
         return await self.apps[request.url.host].handle_async_request(request)
 
 
+async def reseed(connection: asyncpg.Connection) -> None:
+    """Empty every table and add the demo data again."""
+    tables = await connection.fetchval(
+        "SELECT string_agg(quote_ident(tablename), ', ') FROM pg_tables WHERE schemaname = 'public'"
+    )
+    await connection.execute(f"TRUNCATE {tables} RESTART IDENTITY CASCADE")
+    await migrate(connection)
+
+
 @dataclass
 class Shop:
     settings: Settings
@@ -100,11 +109,7 @@ class Shop:
     async def reset(self) -> None:
         """Back to the seeded state, with no telemetry, and a provider that behaves."""
         async with self.db.acquire() as connection:
-            tables = await connection.fetchval(
-                "SELECT string_agg(quote_ident(tablename), ', ') FROM pg_tables WHERE schemaname = 'public'"
-            )
-            await connection.execute(f"TRUNCATE {tables} RESTART IDENTITY CASCADE")
-            await migrate(connection)
+            await reseed(connection)
         await self.redis.flushdb()
         for name in SERVICES:
             state = self.network.apps[name].app.state

@@ -61,7 +61,11 @@ describe("reduce", () => {
     const pr = ev("pr.opened", { branch: "b", base: "main", commit: "c", title: "t", body: "", url: null }, "review");
     const log = [ev("model.called", call), ev("model.called", call), pr];
     expect(reduce(log)).toMatchObject({ tokens: 30, modelCalls: 2, status: "awaiting_approval" });
-    expect(reduce([...log, ev("decision", { decision: "approve", by: "A", note: "" }, "review")]).status).toBe("approved");
+    const approved = [...log, ev("decision", { decision: "approve", by: "A", note: "" }, "review")];
+    expect(reduce(approved).status).toBe("approved");
+    expect(reduce(approved).deployed).toBeUndefined();
+    const live = reduce([...approved, ev("deployed", { ok: false, summary: "still failing" }, "review")]);
+    expect(live).toMatchObject({ status: "approved", deployed: { ok: false } });
   });
 });
 

@@ -19,6 +19,9 @@ async def run(shop) -> None:
     await together(*(add(2, 20) for _ in range(4)))
     await shop.orders.delete(f"/cart/items/{CORD}", headers=shop.auth(2))
 
+    for gone in (24, 9999):  # withdrawn, and never sold
+        await fill_cart(shop, 8, {gone: 1})
+
     for user, coupon in ((1, None), (3, "WELCOME10"), (4, "FIVEOFF"), (5, "STUDIO50")):
         await fill_cart(shop, user, {TWINE: 1, WOOL: 2})
         await shop.orders.put(f"/cart/items/{WOOL}", json={"quantity": 3}, headers=shop.auth(user))

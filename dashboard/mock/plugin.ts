@@ -84,6 +84,7 @@ export function mockApi(): Plugin {
           const { decision, by, note } = await read(req);
           append(id, { stage: "review", type: "decision", data: { decision, by, note } });
           append(id, { stage: "review", type: "stage.finished", data: { ok: decision === "approve", summary: decision === "approve" ? "Approved" : "Rejected" } });
+          if (decision === "approve") setTimeout(() => append(id, { stage: "review", type: "deployed", data: { ok: true, summary: "The same traffic raises no alarm any more." } }), 4000);
           return reply(res, 200, summary(id));
         }
         reply(res, 200, { incident: summary(id), events: logs.get(id) });

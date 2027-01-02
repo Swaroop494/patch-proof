@@ -20,7 +20,8 @@ export function useIncident(id: string) {
       if (gone) return;
       setSummary(incident);
       setLog(merge([], events));
-      const settled = !["running", "awaiting_approval"].includes(incident.status);
+      // An approved repair still has to go live, which takes a moment
+      const settled = incident.recorded || !["running", "awaiting_approval", "approved"].includes(incident.status);
       if (settled) return setLink("live");
       stop = followEvents(Math.max(0, ...events.map((e) => e.id)), (e) => {
         if (e.incident_id === id) setLog((old) => merge(old, [e]));

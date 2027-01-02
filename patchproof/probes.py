@@ -13,7 +13,6 @@ import re
 import sys
 import time
 import tracemalloc
-from collections import defaultdict
 from pathlib import Path
 
 import httpx
@@ -22,6 +21,7 @@ from invariants import violations
 
 BENCH = Path(__file__).resolve().parent
 MAX_RECORDS = 4000
+SCENARIO_S = 15  # a healthy one needs a few seconds
 _VOLATILE = re.compile(
     r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"  # uuid
     r"|\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:?\d\d)?"  # time
@@ -74,9 +74,14 @@ async def _sampled(shop, work) -> list[dict]:
     finally:
         sampler.cancel()
     marks.append((time.monotonic() - started, len(shop.spans)))
+    return charts([(t, shop.spans[a:b]) for (_, a), (t, b) in zip(marks, marks[1:], strict=False)])
+
+
+def charts(windows: list[tuple[float, list[dict]]]) -> list[dict]:
+    """Latency, errors and queries over time, from the spans that ended in each window."""
     latency, errors, queries = [], [], []
-    for (_, a), (t, b) in zip(marks, marks[1:], strict=False):
-        window = [s for s in shop.spans[a:b] if s.get("route") and "db_queries" in s["attrs"]]
+    for t, spans in windows:
+        window = [s for s in spans if s.get("route") and "db_queries" in s["attrs"]]
         if window:
             slow = sorted(s["duration_ms"] for s in window)[int(len(window) * 0.95)]
             latency.append([round(t, 2), round(slow, 1)])
@@ -166,23 +171,26 @@ async def replay(request: dict) -> dict:
 
 
 async def load(request: dict) -> dict:
-    """Every scenario once on a warm shop: latency and queries for each route."""
-    by_route = defaultdict(list)
-    async with running_shop() as shop:
-        for name in request["scenarios"]:
-            scenario = importlib.import_module(f"scenarios.{name}")
-            await shop.reset()
-            shop.spans.clear()
-            await scenario.run(shop)
-            for span in shop.spans:
-                if span.get("route") and "db_queries" in span["attrs"]:
-                    by_route[span["route"]].append((span["duration_ms"], span["attrs"]["db_queries"]))
-    routes = {}
-    for route, seen in sorted(by_route.items()):
-        times = sorted(ms for ms, _ in seen)
-        routes[route] = {"p95_ms": times[min(len(times) - 1, int(len(times) * 0.95))], "median_ms": times[len(times) // 2],
-                         "count": len(seen), "queries": sum(n for _, n in seen) / len(seen)}  # fmt: skip
-    return {"routes": routes}
+    """Every scenario once on a warm shop: route, latency and queries of each answered request, and how many crashed.
+
+    A scenario that breaks off is named, and the next one gets a new shop: what broke must not slow it down.
+    """
+    samples, failed, broken, waiting = {}, {}, {}, list(request["scenarios"])
+    while waiting:
+        async with running_shop() as shop:
+            while waiting:
+                name = waiting.pop(0)
+                await shop.reset()
+                try:
+                    async with asyncio.timeout(SCENARIO_S):
+                        await importlib.import_module(f"scenarios.{name}").run(shop)
+                except Exception as error:
+                    broken[name] = f"{type(error).__name__}: {error}"
+                    break
+                requests = [s for s in shop.spans if s.get("route") and "db_queries" in s["attrs"]]
+                samples[name] = [[s["route"], s["duration_ms"], s["attrs"]["db_queries"]] for s in requests if s["status"] < 500]
+                failed[name] = len(requests) - len(samples[name])
+    return {"samples": samples, "failed": failed, "broken": broken}
 
 
 # Random operations
@@ -263,13 +271,23 @@ async def _stale_answers(shop) -> list[dict]:
     return wrong
 
 
+def _held_connections(shop) -> list[dict]:
+    """At rest every pool has all of its connections back. A missing one will never return, and a few of those stop a service."""
+    wrong = []
+    for name, transport in shop.network.apps.items():
+        pool = transport.app.state.db.pool
+        if held := pool.get_size() - pool.get_idle_size():
+            wrong.append({"rule": "Every database connection is handed back", "service": name.partition("-")[0],
+                          "detail": f"{held} of {pool.get_size()} connections are still in use at rest"})  # fmt: skip
+    return wrong
+
+
 async def fuzz(request: dict) -> dict:
-    """Random customers and staff, in bursts that overlap, against two instances of each service. Same seeds every time."""
+    """Random customers and staff, in bursts that overlap, against two instances of each service. One sequence per seed."""
     found: dict[str, dict] = {}
-    sequences = request.get("sequences", 10)
     async with running_shop() as shop:
         await _balance(shop)
-        for seed in range(sequences):
+        for seed in request["seeds"]:
             rng, orders, steps = random.Random(seed), [], []  # noqa: S311
             await shop.reset()
             for _ in range(14):
@@ -289,13 +307,13 @@ async def fuzz(request: dict) -> dict:
                 await shop.orders.post(f"/orders/{row['id']}/cancel", headers=shop.auth(row["user_id"]))
             for _ in range(2):
                 await shop.provider.post("/webhooks/deliver", json={})
-            wrong = await violations(shop.db) + await _stale_answers(shop)
+            wrong = _held_connections(shop) + await violations(shop.db) + await _stale_answers(shop)
             wrong += [{"rule": "No request ends in an internal error", "service": r["service"],
                        "detail": f"{r['route']}: {r['exc_type']}: {r['exc']} at {' < '.join(_frames(r['stack']))}"}
                       for r in shop.logs if r["msg"] == "unhandled_error"]  # fmt: skip
             for violation in wrong:
-                found.setdefault(violation["rule"], {**violation, "steps": f"sequence {seed}: " + "; ".join(steps[-6:])})
-    return {"sequences": sequences, "violations": list(found.values())}
+                found.setdefault(violation["rule"], {**violation, "steps": f"seed {seed}: " + "; ".join(steps[-6:])})
+    return {"sequences": len(request["seeds"]), "violations": list(found.values())}
 
 
 PROBES = {"observe": observe, "replay": replay, "load": load, "fuzz": fuzz}

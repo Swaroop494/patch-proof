@@ -1,0 +1,14 @@
+{
+  "id": "closed-orders-leak",
+  "title": "Checkout stops working after orders were refused",
+  "category": "resource-leak",
+  "split": "dev",
+  "service": "orders",
+  "files": [
+    "app/orders/repo.py"
+  ],
+  "commit_message": "Skip the coupon update for orders without one",
+  "scenario": "sold_out",
+  "symptom": "Nobody can check out after some orders could not be served",
+  "description": "Closing an order takes a connection and hands it back only if the order had a coupon. Every other closed order keeps one until the pool is empty."
+}

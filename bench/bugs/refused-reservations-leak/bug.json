@@ -2,7 +2,7 @@
   "id": "refused-reservations-leak",
   "title": "Inventory stops answering after refused reservations",
   "category": "resource-leak",
-  "split": "heldout",
+  "split": "dev",
   "service": "inventory",
   "files": [
     "app/inventory/reservations.py"

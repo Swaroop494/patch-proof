@@ -1,0 +1,14 @@
+receivers:
+  otlp:
+    protocols:
+      http: { endpoint: 0.0.0.0:4318 }
+exporters:
+  file:
+    path: /telemetry/otlp.jsonl
+    rotation: { max_megabytes: 50, max_backups: 1 }
+    flush_interval: 200ms
+service:
+  telemetry: { metrics: { level: none } }
+  pipelines:
+    traces: { receivers: [otlp], exporters: [file] }
+    logs: { receivers: [otlp], exporters: [file] }

@@ -1,0 +1,12 @@
+diff --git a/app/catalog/routes.py b/app/catalog/routes.py
+--- a/app/catalog/routes.py
++++ b/app/catalog/routes.py
+@@ -27,6 +27,8 @@
+     """Current data, never cached: orders are priced from this."""
+     wanted = [int(product_id) for product_id in ids.split(",")]
+     found = {product["id"]: product for product in await repo.by_ids(db, wanted)}
++    if any(product_id not in found for product_id in wanted):
++        raise NotFound("product")
+     return [found[product_id] for product_id in wanted]
+ 
+ 
