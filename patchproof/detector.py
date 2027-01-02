@@ -1,7 +1,7 @@
 """Turns telemetry into signals, and signals into one incident. It knows limits, not bugs."""
 
 import json
-from collections import defaultdict
+from collections import Counter, defaultdict
 from functools import cache
 
 from .config import BENCH
@@ -18,6 +18,8 @@ PUBLIC = ("title", "summary", "severity", "service", "signals", "routes", "logs"
 SEVERITY = {"security": "critical", "business_rule": "critical", "error_rate": "high", "memory": "medium",
             "latency": "medium", "queries": "low"}  # fmt: skip
 ORDER = list(SEVERITY)
+THIRD_PARTY = {"provider"}  # it may fail, and the shop has to cope
+GAVE_UP = 499  # the caller stopped waiting; from here on a request failed
 KEEP_LOGS, KEEP_SPANS = 300, 400
 
 
@@ -92,6 +94,22 @@ def assess(observation: dict, healthy: dict | None = None) -> list[dict]:
     return sorted(signals, key=lambda s: (ORDER.index(s["kind"]), -s["value"] / (s["limit"] or 1)))
 
 
+def _origin(spans: list[dict], route: str) -> tuple[str, str] | None:
+    """Service and route where failing requests of `route` went wrong first: the deepest server span that failed."""
+    by_id = {s.get("span_id"): s for s in spans}
+    deepest: dict[str, tuple[int, dict]] = {}
+    for span in spans:
+        if "db_queries" not in span["attrs"] or (span["status"] or 0) < GAVE_UP or span["service"] in THIRD_PARTY:
+            continue
+        depth, above = 0, span
+        while above:
+            if above["route"] == route and "db_queries" in above["attrs"] and depth >= deepest.get(above.get("span_id"), (0,))[0]:
+                deepest[above.get("span_id")] = depth, span
+            depth, above = depth + 1, by_id.get(above["parent_id"]) if above.get("parent_id") else None
+    found = Counter((span["service"], span["route"]) for _, span in deepest.values()).most_common(1)
+    return found[0][0] if found else None
+
+
 def _relevant(items: list[dict], routes: list[str], keep: int) -> list[dict]:
     """Errors first when choosing, then the affected routes; the result stays in time order."""
 
@@ -110,6 +128,10 @@ def incident(observation: dict, healthy: dict | None = None) -> dict | None:
         return None
     lead = signals[0]
     routes = list(dict.fromkeys(s["route"] for s in signals if s.get("route")))
+    if lead["kind"] == "error_rate" and (origin := _origin(observation["spans"], lead["route"])) and origin[1] != lead["route"]:
+        # The customer sees the caller fail. The one to repair is the service it waited for.
+        lead = signals[0] = {**lead, "service": origin[0], "detail": f"They start in {origin[1]} of {origin[0]}."}
+        routes = list(dict.fromkeys([*routes, origin[1]]))
     # A broken rule names no route, so every route that writes and was used may have caused it.
     if any(s["kind"] in {"business_rule", "memory"} for s in signals):
         used = route_stats(observation["spans"])

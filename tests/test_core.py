@@ -196,6 +196,23 @@ def test_healthy_traffic_opens_no_incident():
     assert detector.incident(observation(), {}) is None
 
 
+def test_a_failure_is_traced_to_the_service_where_it_began():
+    def span(id, parent, service, route, status, server=True):
+        return {"trace_id": "t", "span_id": id, "parent_id": parent, "service": service, "route": route, "status": status,
+                "duration_ms": 5, "attrs": {"db_queries": 1} if server else {}}  # fmt: skip
+
+    cart = [
+        span("a", None, "orders", "POST /cart/items", 503), span("b", "a", "orders", "POST /cart/items", None, server=False),
+        span("c", "b", "catalog", "GET /products/batch", 500), span("d", "c", "provider", "POST /charges", 499),
+    ]  # fmt: skip
+    healthy = [span(f"h{n}", None, "catalog", "GET /products/batch", 200) for n in range(99)]
+    found = detector.incident(observation(spans=cart + healthy), {})
+    assert (found["title"], found["service"]) == ("Errors on POST /cart/items", "catalog")
+    assert found["routes"] == ["POST /cart/items", "GET /products/batch"]
+    alone = detector.incident(observation(spans=cart[:1]), {})
+    assert (alone["service"], alone["routes"]) == ("orders", ["POST /cart/items"])
+
+
 def test_the_worst_signal_leads():
     slow = {**observation()["spans"][0], "duration_ms": 900}
     violation = {"rule": "Stock is never negative", "detail": "sku A has -1", "service": "inventory"}
