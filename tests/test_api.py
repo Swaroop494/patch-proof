@@ -1,7 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from patchproof import api, config
+from patchproof import api, benchfiles, config, live, pipeline
 from patchproof.llm import ScriptedModel
 from patchproof.store import Store
 from patchproof.workspace import Workspace
@@ -14,6 +14,7 @@ APPROVE = {"decision": "approve", "note": "", "by": "Sam"}
 def setup(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "DATA", tmp_path)
     monkeypatch.setattr(config, "RESULTS", tmp_path / "results")
+    monkeypatch.setattr(live, "available", lambda: False)
     store = Store(":memory:")
     with TestClient(api.create_app(store, ScriptedModel([]), "secret")) as client:
         yield client, store, tmp_path
@@ -51,6 +52,35 @@ def test_rejection_merges_nothing(setup):
     body = {**APPROVE, "decision": "reject"}
     assert client.post(f"/api/incidents/{incident}/decision", json=body, headers=TOKEN).json()["status"] == "rejected"
     assert workspace.tree() == {"app/a.py": "x = 1\n"}
+
+
+@pytest.mark.parametrize("violations", [[], [{"rule": "Stock is never negative", "detail": "-1", "service": "inventory"}]])
+def test_an_approved_repair_goes_live_and_is_checked_there(setup, monkeypatch, violations):
+    client, store, folder = setup
+    incident, _ = waiting(store, folder)
+    seen = {"scenario": "x", "logs": [], "spans": [], "violations": violations, "series": [], "memory": {"growth_kb": 0, "top": []}}
+    deployed = []
+    monkeypatch.setattr(benchfiles, "bug", lambda _: {"scenario": "x"})
+    monkeypatch.setattr(live, "deploy", deployed.append)
+    monkeypatch.setattr(live, "observe", lambda _: seen)
+    client.post(f"/api/incidents/{incident}/decision", json=APPROVE, headers=TOKEN)
+    pipeline.go_live(store, incident)
+    event = store.events(incident)[-1]
+    assert deployed == [{"app/a.py": "x = 2\n"}]
+    assert (event["type"], event["data"]["ok"]) == ("deployed", not violations)
+    assert store.summary(incident)["status"] == "approved"
+
+
+def test_a_repair_that_cannot_go_live_says_so(setup, monkeypatch):
+    def fail(_tree):
+        raise live.LiveError("docker compose restart failed")
+
+    _, store, folder = setup
+    incident, _ = waiting(store, folder)
+    monkeypatch.setattr(benchfiles, "bug", lambda _: {"scenario": "x"})
+    monkeypatch.setattr(live, "deploy", fail)
+    pipeline.go_live(store, incident)
+    assert store.events(incident)[-1]["data"] == {"ok": False, "summary": "The repair is merged but not live: docker compose restart failed"}
 
 
 def test_unknown_things_are_404(setup):

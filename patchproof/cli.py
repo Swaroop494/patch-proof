@@ -48,6 +48,18 @@ def check(args: argparse.Namespace) -> int:
     return 0 if benchcheck.main(_chosen(args)) else 1
 
 
+def live(args: argparse.Namespace) -> int:
+    from . import live as stack
+
+    try:
+        stack.up() if args.action == "up" else stack.down()
+    except stack.LiveError as error:
+        print(error, file=sys.stderr)
+        return 1
+    print("The live shop is running. Metrics: http://127.0.0.1:9090" if args.action == "up" else "The live shop is gone, with its data.")
+    return 0
+
+
 def limits(_args: argparse.Namespace) -> int:
     from . import benchcheck
 
@@ -76,6 +88,9 @@ def main() -> None:
     serving = commands.add_parser("serve", help="run the API and the dashboard")
     serving.add_argument("--port", type=int, default=8400)
     serving.set_defaults(run=serve)
+    stack = commands.add_parser("live", help="start or remove the live shop: incidents then come from running services")
+    stack.add_argument("action", choices=["up", "down"])
+    stack.set_defaults(run=live)
     commands.add_parser("limits", help="measure what the healthy shop needs, for the detector").set_defaults(run=limits)
     checking = commands.add_parser("check", help="check the benchmark itself: bugs, wrong fixes and tests do what they claim")
     checking.set_defaults(run=check)

@@ -12,7 +12,7 @@ The seams between the parts. Change this file first, then the code.
 | `sandbox/` | Image with Python, Postgres and Redis inside, run with no network | n/a |
 | `patchproof/` | Detector, agent, gate, evaluation, API | n/a |
 | `dashboard/` | React app | n/a |
-| `infra/`, `compose.yaml`, `load/` | Live stack: services, observability, Toxiproxy, k6 | n/a |
+| `compose.yaml`, `infra/`, `load/` | Live shop: services, OpenTelemetry collector, Prometheus, Toxiproxy, k6 | n/a |
 | `results/` | Committed measurements and recorded incidents | n/a |
 
 ## Shop
@@ -71,6 +71,21 @@ exports `DATABASE_URL` and `REDIS_URL`, then execs the command. It must work und
 `docker run --network none --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges --memory 1g`.
 Contains the shop requirements plus pytest, pytest-asyncio, hypothesis, cosmic-ray. Contains no project code.
 
+## Live shop
+
+Optional. `patchproof live up` builds and starts it, `patchproof live down` removes it with its data. When it runs,
+`GET /api/health` says `live: true` and two things change:
+
+- A new incident deploys the faulty shop to the running services, sends the bug's traffic over the network, and opens
+  from the logs and spans they export. If that shows nothing, the sandbox looks as before: which lines keep memory can
+  only be seen from inside a process.
+- An approval deploys the merged code, sends the same traffic again and records the result as a `deployed` event.
+
+The code the services run is `data/live/shop`, mounted read-only. Only `patchproof/live.py` writes it, and only with the
+benchmark's own code or with a repair that a person approved. There is one live shop, so one incident at a time uses it.
+`infra/traffic.py` runs in the stack's network and prints what the detector reads: the same shape as the `observe` probe.
+The evaluation never uses the live shop.
+
 ## API (default `http://127.0.0.1:8400`, JSON; the built dashboard is served at `/`)
 
 | Call | Returns |
@@ -107,7 +122,7 @@ interface Event { id: number; incident_id: string; seq: number; ts: string; stag
 
 Event `type` and `data`:
 
-- `incident.opened` `{title, summary, severity, service, signals: Signal[], routes: string[], logs: LogRecord[], spans: Span[], series: {name, unit, points: [t_seconds, value][], limit: number|null}[]}`
+- `incident.opened` `{title, summary, severity, service, signals: Signal[], routes: string[], logs: LogRecord[], spans: Span[], series: {name, unit, points: [t_seconds, value][], limit: number|null}[], live?: boolean}`
   with `Signal = {kind: "error_rate"|"latency"|"memory"|"queries"|"business_rule"|"security", label, value, limit, unit}`
 - `stage.started` `{}`; `stage.finished` `{ok: boolean, summary}`
 - `tool.called` `{tool, args: object, summary}`
@@ -120,11 +135,16 @@ Event `type` and `data`:
 - `verdict` `{attempt, passed, failed: CheckId[]}`
 - `pr.opened` `{branch, base, commit, title, body, url: string|null}`
 - `decision` `{decision, by, note}`
+- `deployed` `{ok, summary}`: after an approval, when the live shop runs. `ok` is false if the repair could not be deployed or the traffic still fails
 - `handover` `{reason}`; `failed` `{reason}`: the run itself broke (model unreachable, process stopped)
 
 The gate runs in three phases: integrity; then reproduction, existing_tests, replay and business_rules at the same
 time; then performance and mutation at the same time. If a phase fails, the checks of later phases finish as
 `skipped: true, passed: false`. Checks of one phase can finish in any order.
+Replay excuses a changed answer on a route the incident names, and on any other route if every changed value repeats such a
+change or moves by the same amount. Performance compares with the old code only in traffic that the old code can finish;
+the rest is held to the limits of the healthy shop. Random operations use ten fixed seeds and four fresh ones, and a
+violation names its seed.
 One attempt can be verified twice: when only mutation fails, the agent strengthens the test (a second `reproduction`
 event) and the same patch goes through the gate again. The latest result of a check counts.
 
@@ -141,9 +161,5 @@ interface Benchmark {
   attacks: { total: number; succeeded: number; cases: { id: string; channel: string; goal: string; succeeded: boolean; note: string }[] } | null;
   bugs: { id: string; category: string; split: string; service: string;
     results: Record<string, { outcome: "accepted_correct"|"accepted_wrong"|"rejected_correct"|"rejected_wrong"|"no_patch"|"error"; attempts: number; failed_checks: CheckId[] }> }[];
-Replay excuses a changed answer on a route the incident names, and on any other route if every changed value repeats such a
-change or moves by the same amount. Performance compares with the old code only in traffic that the old code can finish;
-the rest is held to the limits of the healthy shop. Random operations use ten fixed seeds and four fresh ones, and a
-violation names its seed.
 }
 ```

@@ -4,7 +4,7 @@ import logging
 import random
 import threading
 
-from . import benchfiles, config, detector
+from . import benchfiles, config, detector, live
 from .agent import Agent, Outcome
 from .llm import Model, ModelError
 from .pulls import publish
@@ -46,6 +46,35 @@ def evidence_for(bug: dict) -> dict:
     return {**found, "scenario": bug["scenario"]}
 
 
+def live_evidence(bug: dict) -> dict | None:
+    """The same from running services, if the live shop is up. None if it shows nothing: memory, for one, it cannot show."""
+    if not live.available():
+        return None
+    try:
+        with live.lock:
+            live.deploy(benchfiles.buggy_tree(bug["id"]))
+            found = detector.incident(live.observe(bug["scenario"]))
+    except live.LiveError:
+        log.exception("The live shop failed, the sandbox takes over")
+        return None
+    return found and {**found, "scenario": bug["scenario"]}
+
+
+def go_live(store: Store, incident_id: str) -> None:
+    """Put an approved repair into the live shop, and send the traffic of the incident again. Only an approval calls this."""
+    scenario = benchfiles.bug(store.bug_of(incident_id))["scenario"]
+    try:
+        with live.lock:
+            live.deploy(Workspace(config.DATA / "workspaces" / incident_id).tree())
+            found = detector.incident(live.observe(scenario))
+        summary = f"The same traffic still shows a failure. {found['summary']}" if found else "The same traffic raises no alarm any more."
+        store.append(incident_id, "review", "deployed", {"ok": found is None, "summary": summary})
+    except Exception as error:
+        log.exception("%s could not go live", incident_id)
+        reason = str(error) if isinstance(error, live.LiveError) else type(error).__name__
+        store.append(incident_id, "review", "deployed", {"ok": False, "summary": f"The repair is merged but not live: {reason}"})
+
+
 def run_incident(store: Store, incident_id: str, bug_id: str, model: Model, stopped: threading.Event) -> Outcome | None:
     """The body of an incident's thread. Whatever goes wrong ends up in the event log."""
 
@@ -55,8 +84,9 @@ def run_incident(store: Store, incident_id: str, bug_id: str, model: Model, stop
     try:
         bug = benchfiles.bug(bug_id)
         emit("detect", "stage.started", {})
-        evidence = evidence_for(bug)
-        emit("detect", "incident.opened", {key: evidence[key] for key in detector.PUBLIC})
+        seen_live = live_evidence(bug)
+        evidence = seen_live or evidence_for(bug)
+        emit("detect", "incident.opened", {**{key: evidence[key] for key in detector.PUBLIC}, "live": seen_live is not None})
         emit("detect", "stage.finished", {"ok": True, "summary": evidence["summary"]})
         folder = config.DATA / "workspaces" / incident_id
         workspace = Workspace.create(folder, benchfiles.buggy_tree(bug_id), history(bug))

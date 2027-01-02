@@ -12,9 +12,9 @@ from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import benchfiles, config, sandbox
+from . import benchfiles, config, live, sandbox
 from .llm import Model
-from .pipeline import run_incident
+from .pipeline import go_live, run_incident
 from .store import Conflict, Store
 from .workspace import Workspace
 
@@ -58,7 +58,7 @@ def create_app(store: Store, model: Model, token: str) -> FastAPI:
 
     @app.get("/api/health")
     def health() -> dict:
-        return {"status": "ok", "model": model.name, "docker": sandbox.available(), "live": False}
+        return {"status": "ok", "model": model.name, "docker": sandbox.available(), "live": live.available()}
 
     @app.get("/api/incidents")
     def incidents() -> list[dict]:
@@ -126,6 +126,8 @@ def create_app(store: Store, model: Model, token: str) -> FastAPI:
         if body.decision == "approve":
             # Only this request merges, and only with the human's token. The agent has no such tool.
             Workspace(config.DATA / "workspaces" / incident_id).merge(f"patchproof/{incident_id.lower()}", body.by)
+            if live.available():
+                threading.Thread(target=go_live, args=(store, incident_id), daemon=True).start()
         return store.summary(incident_id)
 
     @app.get("/api/benchmark")

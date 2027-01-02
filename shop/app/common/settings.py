@@ -39,5 +39,8 @@ class Settings:
             payments_url=env.get("PAYMENTS_URL", cls.payments_url),
             provider_url=env.get("PROVIDER_URL", cls.provider_url),
             otlp_endpoint=env.get("OTEL_EXPORTER_OTLP_ENDPOINT"),
+            db_pool_size=int(env.get("DB_POOL_SIZE", cls.db_pool_size)),
+            db_acquire_timeout_s=float(env.get("DB_ACQUIRE_TIMEOUT_S", cls.db_acquire_timeout_s)),
+            provider_timeout_s=float(env.get("PROVIDER_TIMEOUT_S", cls.provider_timeout_s)),
             webhook_interval_s=float(env.get("WEBHOOK_INTERVAL_S", cls.webhook_interval_s)),
         )

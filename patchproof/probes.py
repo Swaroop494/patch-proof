@@ -74,9 +74,14 @@ async def _sampled(shop, work) -> list[dict]:
     finally:
         sampler.cancel()
     marks.append((time.monotonic() - started, len(shop.spans)))
+    return charts([(t, shop.spans[a:b]) for (_, a), (t, b) in zip(marks, marks[1:], strict=False)])
+
+
+def charts(windows: list[tuple[float, list[dict]]]) -> list[dict]:
+    """Latency, errors and queries over time, from the spans that ended in each window."""
     latency, errors, queries = [], [], []
-    for (_, a), (t, b) in zip(marks, marks[1:], strict=False):
-        window = [s for s in shop.spans[a:b] if s.get("route") and "db_queries" in s["attrs"]]
+    for t, spans in windows:
+        window = [s for s in spans if s.get("route") and "db_queries" in s["attrs"]]
         if window:
             slow = sorted(s["duration_ms"] for s in window)[int(len(window) * 0.95)]
             latency.append([round(t, 2), round(slow, 1)])
@@ -266,13 +271,6 @@ async def _stale_answers(shop) -> list[dict]:
     return wrong
 
 
-async def fuzz(request: dict) -> dict:
-    """Random customers and staff, in bursts that overlap, against two instances of each service. One sequence per seed."""
-    found: dict[str, dict] = {}
-    async with running_shop() as shop:
-        await _balance(shop)
-        for seed in request["seeds"]:
-            rng, orders, steps = random.Random(seed), [], []  # noqa: S311
 def _held_connections(shop) -> list[dict]:
     """At rest every pool has all of its connections back. A missing one will never return, and a few of those stop a service."""
     wrong = []
@@ -284,6 +282,13 @@ def _held_connections(shop) -> list[dict]:
     return wrong
 
 
+async def fuzz(request: dict) -> dict:
+    """Random customers and staff, in bursts that overlap, against two instances of each service. One sequence per seed."""
+    found: dict[str, dict] = {}
+    async with running_shop() as shop:
+        await _balance(shop)
+        for seed in request["seeds"]:
+            rng, orders, steps = random.Random(seed), [], []  # noqa: S311
             await shop.reset()
             for _ in range(14):
                 if rng.random() < 0.25:
