@@ -1,6 +1,6 @@
 """Staff changing products that customers are looking at."""
 
-from scenarios._traffic import CORD, TWINE, WOOL, expect
+from scenarios._traffic import CORD, TWINE, WOOL, expect, fill_cart
 
 
 async def run(shop) -> None:
@@ -30,3 +30,9 @@ async def run(shop) -> None:
     await shop.catalog.post("/products", json=product, headers=admin)
     await shop.inventory.post(f"/stock/{CORD}/restock", json={"quantity": 5}, headers=admin)
     await shop.inventory.get("/stock/low", headers=admin)
+
+    await fill_cart(shop, 1, {TWINE: 1, WOOL: 1})
+    await shop.catalog.patch(f"/products/{TWINE}", json={"active": False}, headers=admin)
+    cart = (await shop.orders.get("/cart", headers=shop.auth(1))).json()
+    left = [line["product_id"] for line in cart.get("lines", [])]
+    expect(shop, left == [WOOL], "A cart keeps what is still sold", "orders", "GET /cart", f"product {TWINE} was withdrawn, the cart shows {left}")
