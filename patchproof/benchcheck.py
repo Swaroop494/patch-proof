@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from . import benchfiles, detector
 from .config import BENCH, SANDBOXES
+from .gate import fuzz_job
 from .sandbox import run
 
 REPRO, HIDDEN = "tests/test_incident.py", "tests/test_hidden.py"
@@ -56,13 +57,17 @@ def check_bug(bug_id: str) -> list[str]:
 
 def check_shop() -> list[str]:
     """The healthy shop must pass its suite and raise no alarm in any traffic."""
-    jobs = [_pytest("clean", ["tests"]), {"kind": "probe", "probe": "fuzz", "root": "clean"}]
-    jobs += [_observe("clean", name) for name in benchfiles.SCENARIOS]
-    suite, fuzzed, *observed = run({"clean": benchfiles.clean_tree(), "bench": benchfiles.bench_tree()}, jobs, timeout=420)
+    trees = {"clean": benchfiles.clean_tree(), "bench": benchfiles.bench_tree()}
+    names = [*benchfiles.SCENARIOS[::2], *benchfiles.SCENARIOS[1::2]]
+    jobs, half = [_observe("clean", name) for name in names], len(benchfiles.SCENARIOS[::2])
+    parts = [[_pytest("clean", ["tests"]), fuzz_job("clean")], jobs[:half], jobs[half:]]
+    with ThreadPoolExecutor(len(parts)) as pool:
+        (suite, fuzzed), *halves = pool.map(lambda part: run(trees, part, timeout=420), parts)
+    observed = halves[0] + halves[1]
     problems = [] if suite["runs"][0]["exit"] == 0 else [f"its suite fails\n{suite['runs'][0]['output'][-900:]}"]
     problems += [f"random operations: {v['rule']}: {v['detail']} after {v['steps']}" for v in fuzzed.get("violations", [])]
     problems += [f"random operations break off\n{fuzzed['error'][-700:]}"] if "error" in fuzzed else []
-    for name, seen in zip(benchfiles.SCENARIOS, observed, strict=True):
+    for name, seen in zip(names, observed, strict=True):
         if "error" in seen:
             problems.append(f"{name} breaks off\n{seen['error'][-700:]}")
         else:

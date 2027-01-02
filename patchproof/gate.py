@@ -1,6 +1,7 @@
 """The verification gate. It treats every patch as wrong and passes it only when seven checks fail to prove that."""
 
 import json
+import random
 import re
 import time
 from collections.abc import Callable
@@ -29,6 +30,7 @@ SLOWER = 1.5
 SLOWER_MS = 15
 ENOUGH = 20  # with fewer requests the p95 is just the slowest one, and one scripted delay decides it
 
+SEEDS, FRESH_SEEDS = range(10), 4  # the same for every patch, so results compare; and new ones, so nothing fits them
 
 @dataclass
 class Check:
@@ -72,6 +74,12 @@ def _metric(label: str, value: float | int | str, unit: str = "") -> dict:
 
 def explained(before: dict, after: dict, routes: list[str]) -> bool:
     """Whether the incident excuses a changed answer. Only where it was seen, and never if an answer became a refusal:
+def fuzz_job(root: str) -> dict:
+    """Random operations. A violation names its seed, and the same seed makes the same sequence again."""
+    fresh = random.sample(range(1_000, 1_000_000), FRESH_SEEDS)  # noqa: S311  no secret
+    return {"kind": "probe", "probe": "fuzz", "root": root, "seeds": [*SEEDS, *fresh]}
+
+
     the recordings hold ordinary requests, so a fix that starts to refuse one breaks a customer."""
     refused = after["status"] >= 500 or (before["status"] < 400 <= after["status"])
     return before["route"] in routes and not refused
@@ -210,7 +218,7 @@ class Gate:
         # Three ways at the same time: half of the traffic each, and random sequences of operations.
         halves = [SCENARIOS[::2], SCENARIOS[1::2]]
         with ThreadPoolExecutor(3) as pool:
-            fuzz = pool.submit(run, {"new": patched, "bench": bench_tree()}, [{"kind": "probe", "probe": "fuzz", "root": "new"}])
+            fuzz = pool.submit(run, {"new": patched, "bench": bench_tree()}, [fuzz_job("new")])
             observed = list(pool.map(lambda names: self._observe(patched, names), halves))
             fuzzed = fuzz.result()[0]
         signals = [s for found, _ in observed for s in found if s["kind"] in {"business_rule", "security", "error_rate"}]

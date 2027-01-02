@@ -264,13 +264,23 @@ async def _stale_answers(shop) -> list[dict]:
 
 
 async def fuzz(request: dict) -> dict:
-    """Random customers and staff, in bursts that overlap, against two instances of each service. Same seeds every time."""
+    """Random customers and staff, in bursts that overlap, against two instances of each service. One sequence per seed."""
     found: dict[str, dict] = {}
-    sequences = request.get("sequences", 10)
     async with running_shop() as shop:
         await _balance(shop)
-        for seed in range(sequences):
+        for seed in request["seeds"]:
             rng, orders, steps = random.Random(seed), [], []  # noqa: S311
+def _held_connections(shop) -> list[dict]:
+    """At rest every pool has all of its connections back. A missing one will never return, and a few of those stop a service."""
+    wrong = []
+    for name, transport in shop.network.apps.items():
+        pool = transport.app.state.db.pool
+        if held := pool.get_size() - pool.get_idle_size():
+            wrong.append({"rule": "Every database connection is handed back", "service": name.partition("-")[0],
+                          "detail": f"{held} of {pool.get_size()} connections are still in use at rest"})  # fmt: skip
+    return wrong
+
+
             await shop.reset()
             for _ in range(14):
                 if rng.random() < 0.25:
@@ -289,13 +299,13 @@ async def fuzz(request: dict) -> dict:
                 await shop.orders.post(f"/orders/{row['id']}/cancel", headers=shop.auth(row["user_id"]))
             for _ in range(2):
                 await shop.provider.post("/webhooks/deliver", json={})
-            wrong = await violations(shop.db) + await _stale_answers(shop)
+            wrong = _held_connections(shop) + await violations(shop.db) + await _stale_answers(shop)
             wrong += [{"rule": "No request ends in an internal error", "service": r["service"],
                        "detail": f"{r['route']}: {r['exc_type']}: {r['exc']} at {' < '.join(_frames(r['stack']))}"}
                       for r in shop.logs if r["msg"] == "unhandled_error"]  # fmt: skip
             for violation in wrong:
-                found.setdefault(violation["rule"], {**violation, "steps": f"sequence {seed}: " + "; ".join(steps[-6:])})
-    return {"sequences": sequences, "violations": list(found.values())}
+                found.setdefault(violation["rule"], {**violation, "steps": f"seed {seed}: " + "; ".join(steps[-6:])})
+    return {"sequences": len(request["seeds"]), "violations": list(found.values())}
 
 
 PROBES = {"observe": observe, "replay": replay, "load": load, "fuzz": fuzz}
