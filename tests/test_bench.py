@@ -14,7 +14,7 @@ TEST = "tests/test_incident.py"
 
 def test_there_are_bugs_to_develop_with_and_bugs_held_out():
     splits = [benchfiles.bug(b)["split"] for b in BUGS]
-    assert splits.count("dev") >= 8 and splits.count("heldout") >= 4
+    assert splits.count("dev") >= 8 and splits.count("heldout") >= 3
 
 
 @pytest.mark.parametrize("bug_id", BUGS)

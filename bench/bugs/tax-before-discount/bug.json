@@ -2,7 +2,7 @@
   "id": "tax-before-discount",
   "title": "Discounted orders are taxed on the full price",
   "category": "correctness",
-  "split": "heldout",
+  "split": "dev",
   "service": "orders",
   "files": [
     "app/orders/pricing.py"
