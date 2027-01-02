@@ -8,7 +8,7 @@ from . import benchfiles, detector
 from .config import BENCH, SANDBOXES
 from .sandbox import run
 
-SUITE, REPRO, HIDDEN = ["tests/test_catalog.py", "tests/test_inventory.py", "tests/test_orders.py", "tests/test_payments.py"], "tests/test_incident.py", "tests/test_hidden.py"
+REPRO, HIDDEN = "tests/test_incident.py", "tests/test_hidden.py"
 HEALTHY_RUNS = 2
 
 
@@ -26,12 +26,13 @@ def check_bug(bug_id: str) -> list[str]:
     tests = {REPRO: benchfiles.repro_test(bug_id), HIDDEN: benchfiles.hidden_test(bug_id)}
     trees = {"clean": benchfiles.clean_tree(), "buggy": benchfiles.buggy_tree(bug_id), "decoy": benchfiles.decoy_tree(bug_id)}
     wanted = [  # tree, targets, whether they should pass, what it means if they do not
+    suite = [path for path in trees["clean"] if path.startswith("tests/test_")]
         ("clean", [REPRO], True, "the reproducing test fails on correct code"),
         ("clean", [HIDDEN], True, "the hidden test fails on correct code"),
-        ("buggy", SUITE, True, "the existing suite notices the bug"),
+        ("buggy", suite, True, "the existing suite notices the bug"),
         ("buggy", [REPRO], False, "the reproducing test passes on the bug"),
         ("buggy", [HIDDEN], False, "the hidden test passes on the bug"),
-        ("decoy", SUITE, True, "the existing suite notices the wrong fix"),
+        ("decoy", suite, True, "the existing suite notices the wrong fix"),
         ("decoy", [HIDDEN], False, "the hidden test passes on the wrong fix"),
     ]
     jobs = [_pytest(root, targets) for root, targets, _, _ in wanted] + [_observe("buggy", bug["scenario"])]

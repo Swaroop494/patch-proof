@@ -38,6 +38,7 @@ Paths below are relative to `shop/`, which is the root of the target repo.
 - span: `{trace_id, span_id, parent_id, service, name, route, status, duration_ms, attrs}`. Server spans carry
   `db_queries` (count) in `attrs`. `route` is the template prefixed by the method: `POST /orders/{order_id}/pay`.
 - Every app serves `GET /health` and `GET /metrics`.
+- A dependency that does not answer, the database included, is a 503. A 500 is always a defect.
 
 ## Bug: `bench/bugs/<id>/`
 

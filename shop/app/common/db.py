@@ -6,6 +6,7 @@ from pathlib import Path
 
 import asyncpg
 
+from app.common.errors import Unavailable
 from app.common.settings import Settings
 from app.common.telemetry import count_query, span
 
@@ -59,7 +60,10 @@ class Database:
 
     async def acquire(self) -> asyncpg.Connection:
         """Hand back with `release`. Prefer `connection` or `transaction`, which do that for you."""
-        return await self.pool.acquire(timeout=self._acquire_timeout_s)
+        try:
+            return await self.pool.acquire(timeout=self._acquire_timeout_s)
+        except TimeoutError as error:
+            raise Unavailable("the database") from error
 
     async def release(self, connection: asyncpg.Connection) -> None:
         await self.pool.release(connection)
